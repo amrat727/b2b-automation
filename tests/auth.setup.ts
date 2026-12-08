@@ -9,7 +9,7 @@ setup('sign in the QA agent and save the session', async ({ page }) => {
   await page.getByPlaceholder('Your company code').fill(B2B.company);
   await page.getByPlaceholder('Your sign-in ID').fill(B2B.username);
   await page.getByPlaceholder('Enter your password').fill(B2B.password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: /^Sign in$/i }).click();
   await expect(page, 'still on the login page - check the B2B login in .env').not.toHaveURL(/\/login(\?|$)/, { timeout: 60_000 });
   fs.mkdirSync('playwright/.auth', { recursive: true });
   await page.context().storageState({ path: SESSION });

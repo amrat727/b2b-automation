@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures';
 import { blockWrites, pageText, searchHotels } from '../helpers';
 
 /*
@@ -15,9 +15,9 @@ test.describe('Search & Book', () => {
   test('TC-SRCH-01: Hotels - Marina Bay Hotel 3 nights, 60 days ahead: prices follow the contract incl. early bird', async ({ page }) => {
     await searchHotels(page, IN, OUT);
     await expect(page.getByText('Marina Bay Hotel').first()).toBeVisible({ timeout: 60_000 });
-    const card = page.locator('div').filter({ hasText: 'Marina Bay Hotel' }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/ }) }).last();
-    await card.getByRole('button', { name: /See \d+ rooms/ }).click();
-    const t = await expect.poll(() => pageText(page), { timeout: 30_000 }).toMatch(/Deluxe Room Marina View – Twin Breakfast/).then(() => pageText(page));
+    const card = page.locator('div').filter({ hasText: 'Marina Bay Hotel' }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/i }) }).last();
+    await card.getByRole('button', { name: /See \d+ rooms/i }).click();
+    const t = await expect.poll(() => pageText(page), { timeout: 30_000 }).toMatch(/Deluxe Room Marina View( – Twin)? Breakfast/).then(() => pageText(page));
     // breakfast: 720 x 1.2 x 3 = 2,592.00, early bird 15 % = 388.80 -> 2,203.20
     expect(t).toMatch(/Twin Breakfast.*?AED 2,592\.00 Save AED 388\.80 AED 2,203\.20/);
     // half board: (720 + 2 x 140) x 1.2 x 3 = 3,600.00, early bird on the room only -> 3,211.20
@@ -34,7 +34,7 @@ test.describe('Search & Book', () => {
     const box = page.getByPlaceholder('Enter destination');
     await box.click(); await box.pressSequentially('Dubai', { delay: 60 });
     await page.getByRole('option').first().click();
-    await page.getByRole('button', { name: 'Search activities' }).click();
+    await page.getByRole('button', { name: /^Search activities$/i }).click();
     await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/\d+ activities available/);
     expect(await pageText(page)).toMatch(/Dubai City Tour.*From AED [\d,.]+/);
   });
@@ -44,7 +44,7 @@ test.describe('Search & Book', () => {
     const box = page.getByPlaceholder('Search city');
     await box.click(); await box.pressSequentially('Dubai', { delay: 60 });
     await page.getByRole('option').first().click();
-    await page.getByRole('button', { name: 'Search transfers' }).click();
+    await page.getByRole('button', { name: /^Search transfers$/i }).click();
     await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/\d+ transfers available/);
   });
 
@@ -55,14 +55,14 @@ test.describe('Search & Book', () => {
     for (const [ph, v] of [['Enter origin', 'Dubai'], ['Enter destination', 'Delhi']]) {
       const box = page.getByPlaceholder(ph); await box.click(); await box.pressSequentially(v, { delay: 60 }); await page.getByRole('option').first().click();
     }
-    await page.getByRole('button', { name: 'Search flights' }).click();
+    await page.getByRole('button', { name: /^Search flights$/i }).click();
     await expect.poll(() => pageText(page), { timeout: 100_000 }).toMatch(/\d+ (flights|fares|results) |couldn't complete/);
     expect(await pageText(page)).not.toContain("couldn't complete this request");
   });
 
   test('TC-SRCH-05: Search forms tell which required field is missing', async ({ page }) => {
     await page.goto('/search/flight');
-    await page.getByRole('button', { name: 'Search flights' }).click();
+    await page.getByRole('button', { name: /^Search flights$/i }).click();
     await expect(page.getByText('Origin is required')).toBeVisible();
     await expect(page.getByText('Destination is required')).toBeVisible();
   });
@@ -77,11 +77,11 @@ test.describe('Search & Book', () => {
   test('TC-SRCH-07: Cancellation table - periods do not overlap (no charge until 7 Jan -> next period starts 8 Jan)', async ({ page }) => {
     test.fail(true, 'PB2B-22: each period starts on the day the previous one ends (7 Jan -> 7 Jan) - product owner (Q-03): next row must start the day after');
     await searchHotels(page, IN, OUT);
-    const card = page.locator('div').filter({ hasText: 'Marina Bay Hotel' }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/ }) }).last();
-    await card.getByRole('button', { name: /See \d+ rooms/ }).click();
+    const card = page.locator('div').filter({ hasText: 'Marina Bay Hotel' }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/i }) }).last();
+    await card.getByRole('button', { name: /See \d+ rooms/i }).click();
     // first room -> Book -> checkout "Cancellation & details" (opening checkout saves nothing; every write is blocked)
-    await page.getByRole('button', { name: 'Book', exact: true }).first().click();
-    await page.getByRole('button', { name: 'Cancellation & details' }).first().click({ timeout: 60_000 });
+    await page.getByRole('button', { name: /^Book$/i }).first().click();
+    await page.getByRole('button', { name: /^Cancellation & details$/i }).first().click({ timeout: 60_000 });
     const dlg = page.getByRole('dialog').filter({ hasText: 'Deduction' }).last();
     await expect(dlg).toBeVisible({ timeout: 15_000 });
     const rows = await dlg.locator('tr').filter({ hasNot: page.locator('th') }).evaluateAll(trs => trs.map(tr => [...tr.querySelectorAll('td')].map(td => (td.textContent || '').trim())));

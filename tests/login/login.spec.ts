@@ -12,7 +12,7 @@ test.describe('B2B portal - login', () => {
     await expect(page.getByPlaceholder('Your company code')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByPlaceholder('Your sign-in ID')).toBeVisible();
     await expect(page.getByPlaceholder('Enter your password')).toHaveAttribute('type', 'password');
-    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Sign in$/i })).toBeVisible();
   });
 
   test('TC-B2B-02: The QA agent signs in and lands on the portal home with wallet and credit @smoke', async ({ page }) => {
@@ -21,7 +21,7 @@ test.describe('B2B portal - login', () => {
     await page.getByPlaceholder('Your company code').fill(B2B.company);
     await page.getByPlaceholder('Your sign-in ID').fill(B2B.username);
     await page.getByPlaceholder('Enter your password').fill(B2B.password);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('button', { name: /^Sign in$/i }).click();
     await expect(page).not.toHaveURL(/\/login(\?|$)/, { timeout: 60_000 });
     await expect(page.getByPlaceholder('Enter your password')).toHaveCount(0);
     await expect(page.getByText('QA Auto B2B Agent').first()).toBeVisible();

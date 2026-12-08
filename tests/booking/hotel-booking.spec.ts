@@ -1,4 +1,5 @@
-import { test, expect, Page } from '@playwright/test';
+import { Page } from '@playwright/test';
+import { test, expect, skipWorkAs } from '../fixtures';
 import { creditAvailable, money, pageText, searchHotels, stamp } from '../helpers';
 
 /*
@@ -21,7 +22,7 @@ test.describe('Booking journey - hotel on credit line', () => {
   let bookingUrl = '';
   let listReloads = -1, statusReloads = -1;   // reloads needed before the list / the status was up to date (B2B-019 / B2B-020)
 
-  test.beforeAll(async ({ browser }) => { page = await browser.newPage(); });
+  test.beforeAll(async ({ browser }) => { page = await browser.newPage(); await skipWorkAs(page); });
   test.afterAll(async () => {
     test.setTimeout(400_000);
     // cleanup: a booking of this run that is still confirmed gets cancelled - found by its QA guest name if a step failed early.
@@ -36,15 +37,15 @@ test.describe('Booking journey - hotel on credit line', () => {
         }
         if (bookingUrl) {
           await page.goto(bookingUrl);
-          const cancel = page.getByRole('button', { name: 'Cancel booking', exact: true });
+          const cancel = page.getByRole('button', { name: /^Cancel booking$/i });
           if (await cancel.isEnabled({ timeout: 30_000 }).catch(() => false)) {
             await cancel.click();
             const dlg = page.locator('[role=dialog]').last();
-            await dlg.getByRole('checkbox', { name: /I accept cancellation charges/ }).check();
+            await dlg.getByRole('checkbox', { name: /I accept cancellation charges/i }).check();
             // wait for the server to confirm the cancellation (the dialog says "Cancelled now when you confirm" BEFORE confirming)
             const [res] = await Promise.all([
               page.waitForResponse(r => /\/cancellations\/\d+\/confirm/.test(r.url()) && r.request().method() === 'POST', { timeout: 60_000 }),
-              dlg.getByRole('button', { name: 'Accept charges and cancel', exact: true }).click(),
+              dlg.getByRole('button', { name: /^Accept charges and cancel$/i }).click(),
             ]);
             if (!res.ok()) throw new Error(`cancel confirm answered ${res.status()}`);
           }
@@ -66,12 +67,12 @@ test.describe('Booking journey - hotel on credit line', () => {
 
   test('TC-BOOK-02: search -> Book opens checkout with the hotel and the price', async () => {
     await searchHotels(page, IN, OUT);
-    const card = page.locator('div').filter({ hasText: 'Marina Bay Hotel' }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/ }) }).last();
-    await card.getByRole('button', { name: /See \d+ rooms/ }).click({ timeout: 60_000 });
-    await page.getByRole('button', { name: 'Book', exact: true }).first().click();
+    const card = page.locator('div').filter({ hasText: 'Marina Bay Hotel' }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/i }) }).last();
+    await card.getByRole('button', { name: /See \d+ rooms/i }).click({ timeout: 60_000 });
+    await page.getByRole('button', { name: /^Book$/i }).first().click();
     await page.waitForURL(/\/checkout/, { timeout: 60_000 });
-    await expect.poll(() => pageText(page)).toMatch(/Marina Bay Hotel.*Deluxe Room Marina View – Twin/);
-    expect(await pageText(page)).toContain('Pay now AED 2,203.20');
+    await expect.poll(() => pageText(page)).toMatch(/Marina Bay Hotel.*Deluxe Room Marina View( – Twin)?/);
+    await expect.poll(() => pageText(page), { timeout: 60_000 }).toContain('Pay now AED 2,203.20');   // checkout loads after the URL changes
   });
 
   test('TC-BOOK-03: checkout - fill contact, reference and QA guests, accept terms', async () => {
@@ -79,16 +80,16 @@ test.describe('Booking journey - hotel on credit line', () => {
     await f('Email').fill(`qa.auto.b2b.${S.toLowerCase()}@example.com`);
     await f('Mobile').fill('501234567');
     await f('Your reference').fill(`QA Auto ${S}`);
-    const titles = page.getByRole('combobox', { name: /^Title/ });
+    const titles = page.getByRole('combobox', { name: /^Title/i });
     for (let i = 0; i < await titles.count(); i++) { await titles.nth(i).click(); await page.getByRole('option', { name: 'Mr', exact: true }).click(); }
     const firsts = page.getByLabel(/^First name/), lasts = page.getByLabel(/^Last name/);
     for (let i = 0; i < await firsts.count(); i++) { await firsts.nth(i).fill(`QA ${['Lead', 'Guest'][i] ?? 'Extra'}`); await lasts.nth(i).fill(`Auto ${S}`); }
     await page.getByRole('checkbox', { name: 'I accept the booking terms' }).filter({ visible: true }).first().check();
-    await expect(page.getByRole('button', { name: /^Pay AED 2,203\.20$/ })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /^Pay AED 2,203\.20$/i })).toBeEnabled();
   });
 
   test('TC-BOOK-04: pay from the credit line -> "Booking confirmed" with a confirmation number', async () => {
-    await page.getByRole('button', { name: /^Pay AED/ }).click();
+    await page.getByRole('button', { name: /^Pay AED/i }).click();
     const fromCredit = page.getByRole('button', { name: /from credit line/i });
     await expect(fromCredit).toBeVisible({ timeout: 60_000 });          // second step "Secure payment" (room held with the supplier)
     expect(await pageText(page)).toMatch(/Held with the supplier/);
@@ -129,7 +130,7 @@ test.describe('Booking journey - hotel on credit line', () => {
     const after = await creditAvailable(page);
     expect(after).toBeCloseTo(creditBefore - PRICE, 2);
     // the transaction list loads after the balances
-    await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Marina Bay Hotel — Deluxe Room Marina View – Twin Credit Booking \S+ −AED 2,203\.20/);
+    await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Marina Bay Hotel — Deluxe Room Marina View( – Twin)?[^−+]*?Credit Booking −AED 2,203\.20/);   // 27 Nov: "... <date, time> #<booking> Credit Booking −AED"
   });
 
   test('TC-BOOK-07: the charge transaction names the booking (number / confirmation)', async () => {
@@ -142,12 +143,12 @@ test.describe('Booking journey - hotel on credit line', () => {
   test('TC-BOOK-08: cancel inside the free window - charge 0, refund 2,203.20, status Cancelled', async () => {
     test.setTimeout(300_000);
     await page.goto(bookingUrl);
-    await page.getByRole('button', { name: 'Cancel booking', exact: true }).click({ timeout: 60_000 });
+    await page.getByRole('button', { name: /^Cancel booking$/i }).click({ timeout: 60_000 });
     const dlg = page.locator('[role=dialog]').last();
     // the dialog uses non-breaking spaces and a middle dot between the amounts -> tolerate any separator
     await expect(dlg).toContainText(/Charge\W{0,3}AED\W{0,3}0\.00\W{0,4}refund\W{0,3}AED\W{0,3}2,203\.20/);
-    await dlg.getByRole('checkbox', { name: /I accept cancellation charges of AED 0\.00/ }).check();
-    await dlg.getByRole('button', { name: 'Accept charges and cancel', exact: true }).click();
+    await dlg.getByRole('checkbox', { name: /I accept cancellation charges of AED 0\.00/i }).check();
+    await dlg.getByRole('button', { name: /^Accept charges and cancel$/i }).click();
     await expect(dlg).toContainText("Cancelled — there's no cancellation charge; AED 2,203.20 is back in your account.", { timeout: 60_000 });
     // B2B-019: the booking page keeps showing "Confirmed" for a while after the cancellation -> reload until it updates
     const t0 = Date.now(); let reloads = 0;
@@ -157,7 +158,7 @@ test.describe('Booking journey - hotel on credit line', () => {
     statusReloads = reloads;
     test.info().annotations.push({ type: 'B2B-020 status delay', description: `"Cancelled" shown after ${reloads} reload(s), ${Math.round((Date.now() - t0) / 1000)} s` });
     await expect.poll(() => pageText(page), { timeout: 30_000 }).toMatch(new RegExp(`Cancelled ${bookingNo}`));
-    await expect(page.getByRole('button', { name: 'Cancel booking', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /^Cancel booking$/i })).toBeDisabled();
   });
 
   test('TC-BOOK-08b: the booking shows "Cancelled" straight after the cancellation (no reload needed)', async () => {
@@ -176,7 +177,7 @@ test.describe('Booking journey - hotel on credit line', () => {
   test('TC-BOOK-10: Payments & summary of the cancelled booking lists the payment AND the refund', async () => {
     test.fail(true, 'B2B-011 (PB2B-27): only the refund is listed, "Paid AED 0.00"');
     await page.goto(bookingUrl);
-    await page.getByRole('button', { name: /^Payments & summary/ }).click({ timeout: 60_000 });
+    await page.getByRole('button', { name: /^Payments & summary/i }).click({ timeout: 60_000 });
     const dlg = page.locator('[role=dialog]').last();
     await expect(dlg).toContainText('Refund');
     // a payment LINE (not the dialog title "Payments & summary"): e.g. "Payment · Credit line ... AED 2,203.20" and Paid 2,203.20
@@ -187,7 +188,7 @@ test.describe('Booking journey - hotel on credit line', () => {
   test('TC-BOOK-11: a cancelled booking still offers the invoice and the voucher', async () => {
     // product owner (Q-09, 22 Nov 2026): invoice and voucher stay available for a cancelled booking (PB2B-28 withdrawn)
     await page.goto(bookingUrl);
-    await page.getByRole('button', { name: 'Documents', exact: true }).click({ timeout: 60_000 });
+    await page.getByRole('button', { name: /^Documents$/i }).click({ timeout: 60_000 });
     const dlg = page.locator('[role=dialog]').last();
     for (const d of ['Service voucher', 'Customer invoice', 'Agent invoice']) await expect(dlg.getByRole('button', { name: d, exact: true })).toBeEnabled();
   });

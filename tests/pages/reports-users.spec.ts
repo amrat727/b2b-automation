@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures';
 import { blockWrites, pageText, searchHotels } from '../helpers';
 
 /*
@@ -21,7 +21,7 @@ test.describe('Reports, Users, checkout', () => {
     await page.goto('/finance/reports');
     const [dl] = await Promise.all([
       page.waitForEvent('download', { timeout: 15_000 }).catch(() => null),
-      page.getByRole('button', { name: /^Export/ }).first().click({ timeout: 60_000 }),
+      page.getByRole('button', { name: /^Export/i }).first().click({ timeout: 60_000 }),
     ]);
     expect(dl, 'no file was downloaded').not.toBeNull();
   });
@@ -37,10 +37,10 @@ test.describe('Reports, Users, checkout', () => {
     test.fail(true, 'B2B-003 (PB2B-19): Pay is just disabled - nothing says which fields are missing');
     const IN = new Date(Date.now() + 60 * 864e5), OUT = new Date(IN.getTime() + 3 * 864e5);
     await searchHotels(page, IN, OUT);
-    const card = page.locator('div').filter({ hasText: 'Marina Bay Hotel' }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/ }) }).last();
-    await card.getByRole('button', { name: /See \d+ rooms/ }).click();
-    await page.getByRole('button', { name: 'Book', exact: true }).first().click();
-    const pay = page.getByRole('button', { name: /^Pay / }).first();
+    const card = page.locator('div').filter({ hasText: 'Marina Bay Hotel' }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/i }) }).last();
+    await card.getByRole('button', { name: /See \d+ rooms/i }).click();
+    await page.getByRole('button', { name: /^Book$/i }).first().click();
+    const pay = page.getByRole('button', { name: /^Pay /i }).first();
     await expect(pay).toBeVisible({ timeout: 60_000 });
     await pay.click({ force: true }).catch(() => {});      // a disabled button ignores the click
     await page.waitForTimeout(1500);

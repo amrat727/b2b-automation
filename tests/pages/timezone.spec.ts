@@ -1,4 +1,5 @@
-import { test, expect, Browser } from '@playwright/test';
+import { Browser } from '@playwright/test';
+import { test, expect, skipWorkAs } from '../fixtures';
 import { SESSION } from '../../env';
 import { clean } from '../helpers';
 
@@ -10,6 +11,7 @@ import { clean } from '../helpers';
 async function read(browser: Browser, timezoneId: string) {
   const ctx = await browser.newContext({ storageState: SESSION, timezoneId });
   const page = await ctx.newPage();
+  await skipWorkAs(page);
   await page.goto('/finance');
   // transaction lines carry "<day> <Mon> <year> <hh:mm>", e.g. "22 Nov 2026 03:39"
   const STAMP = /\b\d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}\b/g;

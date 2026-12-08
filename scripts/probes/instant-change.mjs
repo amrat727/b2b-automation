@@ -1,0 +1,40 @@
+// 7 Dec 2026: INSTANT change on an existing QA portal booking - one night longer (same room), pay the difference from
+// the credit line, "Change Booking". Logs every step and the calls.   node scripts/probes/instant-change.mjs 335 [nights+]
+import { chromium } from '@playwright/test';
+import fs from 'fs';
+const B2B = 'https://b2b.nexgenpilot.com'; const ID = process.argv[2]; const PLUS = Number(process.argv[3] || 1);
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ storageState: 'playwright/.auth/b2b.json', viewport: { width: 1500, height: 950 } });
+const page = await ctx.newPage();
+await page.addLocatorHandler(page.getByRole('dialog').filter({ hasText: 'Work as Another Agent' }), async d => { await d.getByRole('button', { name: /^Skip$/i }).click(); });
+page.on('response', async r => { const q = r.request(); if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(q.method()) && !/auth|refresh|hotel\/search/.test(r.url())) console.log('CALL', r.status(), q.method(), new URL(r.url()).pathname, (q.postData() || '').slice(0, 200), '=>', (await r.text().catch(() => '')).slice(0, 500)); });
+fs.mkdirSync('screenshots/amend', { recursive: true });
+const t = async l => (await l.innerText().catch(() => '')).replace(/[\s​]+/g, ' ');
+const dlg = () => page.locator('[role=dialog]:visible').last();
+const step = async (name, rx) => { const b = dlg().getByRole('button', { name: rx }).last(); await b.waitFor({ timeout: 30000 }); console.log(`## click ${name}:`, await b.innerText(), 'enabled', await b.isEnabled()); await b.click(); await page.waitForTimeout(5000); console.log(`## after ${name}:`, (await t(dlg())).slice(0, 1500)); await page.screenshot({ path: `screenshots/amend/${ID}-instant-${name}.png` }); };
+await page.goto(`${B2B}/bookings/${ID}`); await page.waitForTimeout(6000);
+const body = await t(page.locator('body')); if (!/QA Lead Auto/.test(body)) { console.log('not QA'); process.exit(1); }
+console.log('## credit before:', body.match(/Credit AED ([\d,.]+)/)?.[1]);
+const cur = body.match(/Travel (\d+) – (\d+ \w+ \d{4})/); console.log('## travel before:', cur?.[0]);
+await page.getByRole('button', { name: /^Modify Booking$/i }).first().click(); await page.waitForTimeout(2500);
+await dlg().getByRole('button', { name: 'Change dates, guests or room', exact: true }).click(); await page.waitForTimeout(3000);
+const out = dlg().locator('input[type=date]').nth(1); const v = await out.inputValue(); const d = new Date(v + 'T00:00:00'); d.setDate(d.getDate() + PLUS);
+await out.fill(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); await page.waitForTimeout(1000);
+await step('show-rooms', /^Show Rooms$/i);
+await dlg().getByText('Your current room').first().click(); await page.waitForTimeout(2000);
+await step('review', /^Review$/i);
+await step('to-payment', /^Next$/i);
+await dlg().getByText('Credit line', { exact: true }).first().click().catch(() => console.log('no credit line option')); await page.waitForTimeout(1000);
+await step('to-confirm', /^Next$/i);
+await dlg().getByRole('checkbox').first().check(); await page.waitForTimeout(800);
+await step('change-booking', /^Change Booking$/i);
+await page.waitForTimeout(5000);
+await page.goto(`${B2B}/bookings/${ID}`); await page.waitForTimeout(7000);
+const after = await t(page.locator('body'));
+console.log('## detail after:', (after.split('Keep open')[1] ?? '').slice(0, 1500));
+console.log('## credit after:', after.match(/Credit AED ([\d,.]+)/)?.[1]);
+await page.screenshot({ path: `screenshots/amend/${ID}-instant-detail-after.png`, fullPage: true });
+await page.getByRole('button', { name: /^History/ }).first().click(); await page.waitForTimeout(3000);
+console.log('## history:', (await t(page.locator('[role=dialog]:visible, .MuiDrawer-paper:visible').last())).slice(0, 1200));
+await page.screenshot({ path: `screenshots/amend/${ID}-instant-history.png` });
+await browser.close();

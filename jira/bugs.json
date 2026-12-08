@@ -344,5 +344,37 @@
   "shots": [
    "screenshots/answers/B2B-021-dubai-dwc-first.png"
   ]
+ },
+ {
+  "id": "B2B-022",
+  "epic": "Bookings",
+  "component": "Bookings – Booking Detail",
+  "priority": "Medium",
+  "type": "Bug",
+  "title": "Booking paid from the credit line: Payment card says \"Paid in full · 100% paid\" and at the same time \"Paid AED 0.00\" and \"Payment due AED 2,203.20 to settle\"",
+  "screen": "Bookings > booking detail > Payment",
+  "steps": "1. Search & Book > Hotels > Dubai, Marina Bay Hotel, 60 days ahead > Book\n2. Checkout with QA guests > Pay > Pay from credit line > Booking confirmed\n3. Bookings > open the new booking (seen on #000330 and #000331, 7 Dec 2026)",
+  "actual": "The Payment card shows \"Paid in full\", \"100% paid\" and a full green bar for AED 2,203.20, and below it: Total AED 2,203.20, Paid AED 0.00, On credit AED 2,203.20, \"Payment due AED 2,203.20 to settle\" with a \"Settle in Accounts\" button. The card contradicts itself, so the agent cannot tell whether money is still owed.",
+  "expected": "One clear state. For a booking charged to the credit line: for example \"Charged to credit line - AED 2,203.20 to settle\" with 0% paid (or \"Covered by credit\"), and no \"Paid in full / 100% paid\" until the credit is settled. Once settled: Paid AED 2,203.20 and no Payment due.",
+  "tc": "scripts/probes/book-modify.mjs (7 Dec 2026)",
+  "shots": [
+   "screenshots/evidence/B2B-022-paid-in-full-but-due.png"
+  ]
+ },
+ {
+  "id": "B2B-023",
+  "epic": "Bookings",
+  "component": "Bookings – Booking Detail",
+  "priority": "Low",
+  "type": "Bug",
+  "title": "Booking History shows the change request time in UTC (\"Asked 7 Dec 2026, 05:06\") while the e-mail line beside it shows local time (10:35:56 AM)",
+  "screen": "Bookings > booking detail > History",
+  "steps": "1. Bookings > a confirmed booking (#000334, booked 7 Dec 2026 about 10:35 India time)\n2. Modify Booking > Special Request > Review > Send Request (about 10:36 local)\n3. Booking page > History",
+  "actual": "The request reads \"AMD-21 ... Asked 7 Dec 2026, 05:06\". That is UTC. In the same panel, \"Emails sent - Booking confirmed ... 12/7/2026, 10:35:56 AM\" is local time, and that line also uses another date format (12/7/2026).",
+  "expected": "Every time in the agent's / company's time zone and in one format, e.g. \"Asked 7 Dec 2026, 10:36\" and \"7 Dec 2026, 10:35\" (product owner rule: company time zone for all dates; same family as PB2B-21).",
+  "tc": "scripts/probes/amend-submit.mjs (7 Dec 2026)",
+  "shots": [
+   "screenshots/evidence/B2B-023-history-time-utc.png"
+  ]
  }
 ]
