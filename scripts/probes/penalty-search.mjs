@@ -39,7 +39,7 @@ if (await card.isVisible().catch(() => false)) {
   await page.getByRole('button', { name: /^Book$/i }).first().click();
   await page.waitForURL(/\/checkout/, { timeout: 60000 }); await page.waitForTimeout(6000);
   console.log('pay now:', (await text()).match(/Pay now AED [\d,.]+/)?.[0]);
-  await page.getByRole('button', { name: /^Cancellation & details$/i }).first().click({ timeout: 30000 }).catch(e => console.log('no details button', String(e).split('\n')[0]));
+  await page.getByRole('button', { name: /^(Cancellation|Terms) & details$/i }).first().click({ timeout: 30000 }).catch(e => console.log('no details button', String(e).split('\n')[0]));
   await page.waitForTimeout(2000);
   console.log('details:', (await page.locator('[role=dialog]').last().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 1500));
 }

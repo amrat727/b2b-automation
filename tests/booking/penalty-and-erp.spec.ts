@@ -198,7 +198,12 @@ test.describe('G2: non-refundable rate - cancelling charges everything', () => {
     test.setTimeout(300_000);
     creditBefore = await creditAvailable(page);
     price = await openCheckout(page, HOTEL, IN, OUT, ROOM);
-    expect(await pageText(page)).toMatch(/Non[- ]refundable/i);
+    // the checkout shows the policy in "Terms & details" (dialog "Cancellation & details > Cancellation policy Non-refundable")
+    await page.getByRole('button', { name: /^(Terms|Cancellation) & details$/i }).first().click({ timeout: 30_000 });
+    const terms = page.locator('[role=dialog]').last();
+    await expect(terms).toContainText(/Cancellation policy\W*Non[- ]refundable/i);
+    await terms.getByRole('button', { name: /^Close$/i }).last().click();   // the X icon and the text button are both "Close"
+    await expect(terms).toBeHidden();
     confirmation = await payFromCredit(page, G, `${G.last} - ${HOTEL}`);
     bookingUrl = await openBooking(page, G.leadName);
   });
