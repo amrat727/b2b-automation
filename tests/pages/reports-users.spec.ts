@@ -1,5 +1,5 @@
-import { test, expect } from '../fixtures';
-import { blockWrites, pageText, searchHotels } from '../helpers';
+import { test, expect } from '../_helpers/fixtures';
+import { blockWrites, pageText, searchHotels } from '../_helpers/helpers';
 
 /*
  * Reports, Users and the checkout Pay button - READ-ONLY (every save / booking call is blocked).

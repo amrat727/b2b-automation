@@ -1,7 +1,7 @@
 import { Browser } from '@playwright/test';
-import { test, expect, skipWorkAs } from '../fixtures';
+import { test, expect, skipWorkAs } from '../_helpers/fixtures';
 import { SESSION } from '../../env';
-import { clean } from '../helpers';
+import { clean } from '../_helpers/helpers';
 
 /*
  * Time zone. Product owner (Q-13, 22 Nov 2026): every date / time follows the ERP COMPANY time zone - never the

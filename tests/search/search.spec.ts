@@ -1,5 +1,5 @@
-import { test, expect } from '../fixtures';
-import { blockWrites, pageText, searchHotels } from '../helpers';
+import { test, expect } from '../_helpers/fixtures';
+import { blockWrites, pageText, searchHotels } from '../_helpers/helpers';
 
 /*
  * Search & Book - one search per product. READ-ONLY (only searches go through, every save is blocked).

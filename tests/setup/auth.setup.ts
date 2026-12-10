@@ -1,6 +1,6 @@
 import { test as setup, expect } from '@playwright/test';
 import fs from 'fs';
-import { B2B, SESSION } from '../env';
+import { B2B, SESSION } from '../../env';
 
 // Signs the QA agent in once; the other projects reuse the saved session. Login values come only from .env.
 setup('sign in the QA agent and save the session', async ({ page }) => {

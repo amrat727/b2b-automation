@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
-import { test, expect } from '../fixtures';
-import { blockWrites, clean } from '../helpers';
+import { test, expect } from '../_helpers/fixtures';
+import { blockWrites, clean } from '../_helpers/helpers';
 
 /*
  * Form validation. READ-ONLY: every save is BLOCKED - no user, sub-agent, markup rule or credit request is created,

@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
-import { test, expect, skipWorkAs } from '../fixtures';
-import { creditAvailable, pageText, searchHotels, stamp } from '../helpers';
+import { test, expect, skipWorkAs } from '../_helpers/fixtures';
+import { creditAvailable, pageText, searchHotels, stamp } from '../_helpers/helpers';
 
 /*
  * END-TO-END booking CHANGES (amendments) on the portal - REAL QA booking on the credit line, cancelled at the end.

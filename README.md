@@ -29,9 +29,14 @@ Without a `.env` here, the `B2B_*` values of `../erp-automation/.env` are used.
 ## Structure
 ```
 tests/
-  auth.setup.ts     signs the QA agent in once, saves playwright/.auth/b2b.json
+  setup/            signs the QA agent in once, saves playwright/.auth/b2b.json
   login/            login page and sign-in checks
-  booking/          booking journey (real QA bookings, cancelled at the end)
+  pages/            every module opens with its content (read-only)
+  search/           one search per product, prices vs contract (read-only)
+  forms/            form validation, saves blocked (read-only)
+  booking/          booking journey (real bookings, cancelled at the end)
+  _helpers/         shared code (fixtures, helpers, ERP API cross-checks)
+  README.md         what each folder covers, see tests/README.md
 scripts/probes/     read-only helpers used while exploring screens (writes are blocked)
 env.ts              settings from .env
 ```

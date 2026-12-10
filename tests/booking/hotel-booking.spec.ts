@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
-import { test, expect, skipWorkAs } from '../fixtures';
-import { creditAvailable, money, pageText, searchHotels, stamp } from '../helpers';
+import { test, expect, skipWorkAs } from '../_helpers/fixtures';
+import { creditAvailable, money, pageText, searchHotels, stamp } from '../_helpers/helpers';
 
 /*
  * END-TO-END hotel booking on the CREDIT LINE - REAL QA booking, cancelled at the end (free-cancellation window).

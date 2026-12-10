@@ -1,7 +1,7 @@
 import { Page } from '@playwright/test';
-import { test, expect, skipWorkAs } from '../fixtures';
-import { cancelBooking, creditAvailable, daysBetween, dubaiToday, isoDay, openBooking, openCheckout, pageText, payFromCredit, realisticGuests } from '../helpers';
-import { Band, CHARGE, erpAllotmentBalance, erpDispose, erpChargeAmounts, erpGet, erpReservationByConfirmation, erpSupplierId, expectedCharge } from '../erp-api';
+import { test, expect, skipWorkAs } from '../_helpers/fixtures';
+import { cancelBooking, creditAvailable, daysBetween, dubaiToday, isoDay, openBooking, openCheckout, pageText, payFromCredit, realisticGuests } from '../_helpers/helpers';
+import { Band, CHARGE, erpAllotmentBalance, erpDispose, erpChargeAmounts, erpGet, erpReservationByConfirmation, erpSupplierId, expectedCharge } from '../_helpers/erp-api';
 
 /*
  * Gaps G1 / G2 / G3 of reports/Test-Cases/Booking-Flow-Scenario-Gaps.md (erp-automation repo):

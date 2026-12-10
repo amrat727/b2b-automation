@@ -1,5 +1,5 @@
-import { test, expect } from '../fixtures';
-import { blockWrites, pageText } from '../helpers';
+import { test, expect } from '../_helpers/fixtures';
+import { blockWrites, pageText } from '../_helpers/helpers';
 
 /*
  * Every portal module opens for the QA agent: right address, its title, no browser error, no failed server call,
