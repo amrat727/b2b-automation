@@ -112,7 +112,8 @@ export async function payFromCredit(page: Page, g: ReturnType<typeof realisticGu
 /** Open the booking of the lead guest from Bookings (reloads: a new booking shows late, PB2B-35); returns its page URL. */
 export async function openBooking(page: Page, leadName: string): Promise<string> {
   await page.goto('/bookings');
-  const name = page.getByText(new RegExp(`Mr ${leadName}`)).first();
+  // visible only: the first text match can be a hidden copy (10 Dec run: the row was on screen but .first() was hidden)
+  const name = page.getByText(new RegExp(`Mr ${leadName}`)).filter({ visible: true }).first();
   const t0 = Date.now();
   while (!(await name.isVisible({ timeout: 5_000 }).catch(() => false)) && Date.now() - t0 < 180_000) { await page.waitForTimeout(5_000); await page.reload().catch(() => {}); }
   await name.click();

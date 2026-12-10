@@ -18,6 +18,7 @@ import { Band, CHARGE, erpAllotmentBalance, erpDispose, erpChargeAmounts, erpGet
  *   B2B_PEN_HOTEL   hotel for G1          default "Rove Downtown" (only hotel with rooms inside 21 days on 10 Dec 2026)
  *   B2B_PEN_IN      check-in yyyy-mm-dd   default today + 8 days (7-13 days before arrival = 50 % band)
  *   B2B_PEN_NIGHTS  nights                default 1
+ *   B2B_PEN_RESUME  "<confirmation>:<lead first> <last>" - continue a booking a failed run made (no new booking)
  *   B2B_NR_HOTEL    hotel with a NON-REFUNDABLE rate for G2 - G2 is skipped without it
  *   B2B_NR_IN       check-in for G2       default today + 60 days
  */
@@ -35,10 +36,14 @@ test.describe('G1 + G3: booking inside a charge period, checked in the ERP, then
   const IN = process.env.B2B_PEN_IN ? day(process.env.B2B_PEN_IN) : plus(today, 8);
   const OUT = plus(IN, NIGHTS);
   const nightsIso = Array.from({ length: NIGHTS }, (_, i) => isoDay(plus(IN, i)));
+  // B2B_PEN_RESUME="<confirmation>:<lead first> <last>" continues a booking a failed run already made (no second booking,
+  // no second charge). The "before" values are then worked back: credit + price, allotment + 1.
+  const RESUME = process.env.B2B_PEN_RESUME ? process.env.B2B_PEN_RESUME.split(':') : null;
   const G = realisticGuests();
+  if (RESUME) { const [lead, last] = RESUME[1].trim().split(' '); Object.assign(G, { lead, last, leadName: `${lead} ${last}`, partner: '?' }); }
 
   let page: Page;
-  let creditBefore = 0, price = 0, confirmation = '', bookingUrl = '', cancelled = false;
+  let creditBefore = 0, price = 0, confirmation = RESUME?.[0] ?? '', bookingUrl = '', cancelled = false;
   let supplierId = 0, allotBefore: Record<number, Record<string, number>> = {};
   let erp: Awaited<ReturnType<typeof erpReservationByConfirmation>> = null;
   let contract: any, expected = 0;
@@ -57,16 +62,29 @@ test.describe('G1 + G3: booking inside a charge period, checked in the ERP, then
     supplierId = await erpSupplierId(HOTEL);
     allotBefore = await erpAllotmentBalance(supplierId, nightsIso);
     expect(Object.keys(allotBefore).length, `${HOTEL} has an allotment on ${nightsIso.join(', ')}`).toBeGreaterThan(0);
+    if (RESUME) {
+      const found = await erpReservationByConfirmation(G.leadName, confirmation);
+      expect(found, `ERP reservation of ${confirmation}`).not.toBeNull();
+      expect(found!.line.status?.name, 'the resumed booking is still live').toBe('Confirmed');
+      price = found!.line.amount;
+      creditBefore += price;
+      const room = Number(found!.line.payload?.booked?.details?.room?.roomCode);
+      for (const n of nightsIso) allotBefore[room][n] += 1;
+      G.partner = (found!.reservation.configurations ?? []).flatMap((c: any) => c.travelers ?? []).find((p: any) => !p.isLead)?.firstName ?? '?';
+      test.info().annotations.push({ type: 'resumed', description: `${confirmation} ${G.leadName}, price ${price}, credit before ${creditBefore}` });
+    }
   });
 
   test('PEN-02: search -> Book opens the checkout with a price', async () => {
+    test.skip(!!RESUME, 'resumed run: the booking already exists');
     price = await openCheckout(page, HOTEL, IN, OUT);
     expect(price).toBeGreaterThan(0);
     expect(creditBefore, 'enough credit for the booking').toBeGreaterThan(price);
   });
 
   test('PEN-03: pay from the credit line -> "Booking confirmed"', async () => {
-    confirmation = await payFromCredit(page, G, `${G.last} - ${HOTEL} ${IN.toLocaleString('en-US', { month: 'long' })}`);
+    test.setTimeout(360_000);
+    if (!RESUME) confirmation = await payFromCredit(page, G, `${G.last} - ${HOTEL} ${IN.toLocaleString('en-US', { month: 'long' })}`);
     bookingUrl = await openBooking(page, G.leadName);
     await expect.poll(() => pageText(page)).toContain(confirmation);
   });
