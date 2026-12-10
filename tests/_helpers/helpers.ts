@@ -88,9 +88,9 @@ export async function openCheckout(page: Page, hotel: string, checkIn: Date, che
   return money((await pageText(page)).match(/Pay now AED ([\d,.]+)/)![1]);
 }
 
-/** Fill the checkout (lead Mr, partner Mrs, realistic contact), pay from the credit line; returns the B2B confirmation number. */
-export async function payFromCredit(page: Page, g: ReturnType<typeof realisticGuests>, reference: string): Promise<string> {
-  const f = (l: string) => page.getByLabel(new RegExp(`^${l}`)).first();
+/** Fill the checkout (lead Mr, partner Mrs, realistic contact) and accept the booking terms - does not pay. */
+export async function fillCheckout(page: Page, g: ReturnType<typeof realisticGuests>, reference: string) {
+  const f =(l: string) => page.getByLabel(new RegExp(`^${l}`)).first();
   await f('Email').fill(g.email);
   await f('Mobile').fill('501234567');
   await f('Your reference').fill(reference);
@@ -99,6 +99,11 @@ export async function payFromCredit(page: Page, g: ReturnType<typeof realisticGu
   const firsts = page.getByLabel(/^First name/), lasts = page.getByLabel(/^Last name/);
   for (let i = 0; i < await firsts.count(); i++) { await firsts.nth(i).fill([g.lead, g.partner][i] ?? g.partner); await lasts.nth(i).fill(g.last); }
   await page.getByRole('checkbox', { name: 'I accept the booking terms' }).filter({ visible: true }).first().check();
+}
+
+/** Fill the checkout, pay from the credit line; returns the B2B confirmation number. */
+export async function payFromCredit(page: Page, g: ReturnType<typeof realisticGuests>, reference: string): Promise<string> {
+  await fillCheckout(page, g, reference);
   await page.getByRole('button', { name: /^Pay AED/i }).click();
   const fromCredit = page.getByRole('button', { name: /from credit line/i });
   await expect(fromCredit).toBeVisible({ timeout: 60_000 });      // step 2 "Secure payment": the room is held with the supplier

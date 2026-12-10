@@ -5,7 +5,8 @@ import fs from 'fs';
 /*
  * READ-ONLY access to the ERP API, so a B2B test can check that the ERP shows the same booking.
  * Credentials come from ../erp-automation/.env (ERP_COMPANY_CODE / ERP_USERNAME / ERP_PASSWORD, optional API_BASE).
- * Only GET is offered on purpose: B2B tests never change ERP data.
+ * erpGet is read only. erpSend (writes) is ONLY for the steps the product owner approved for a test, each named
+ * at its call: the team quoting / completing a change request (G8) and the agent credit limit for a run (G7).
  */
 if (fs.existsSync('../erp-automation/.env')) dotenv.config({ path: '../erp-automation/.env' });
 const API_BASE = (process.env.API_BASE || 'https://apiproxy.sahilprojects6856.workers.dev/pilot').replace(/\/$/, '');
@@ -28,6 +29,16 @@ export async function erpGet<T = any>(path: string): Promise<T> {
   const res = await (await context()).get(path.replace(/^\//, ''));
   if (res.status() !== 200) throw new Error(`ERP GET ${path} -> HTTP ${res.status()}`);
   return res.json();
+}
+
+/** POST / PUT to the ERP API (see the note at the top: approved test steps only). Throws on a non-2xx answer. */
+export async function erpSend<T = any>(method: 'POST' | 'PUT', path: string, data: unknown): Promise<T> {
+  const c = await context();
+  const url = path.replace(/^\//, '');
+  const res = await (method === 'POST' ? c.post(url, { data }) : c.put(url, { data }));
+  const text = await res.text();
+  if (!res.ok()) throw new Error(`ERP ${method} ${path} -> HTTP ${res.status()}: ${text.slice(0, 300)}`);
+  try { return JSON.parse(text); } catch { return text as any; }
 }
 
 export async function erpDispose() { await ctx?.dispose(); ctx = null; }
