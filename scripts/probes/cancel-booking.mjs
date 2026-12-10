@@ -11,8 +11,9 @@ const ctx = await browser.newContext({ storageState: 'playwright/.auth/b2b.json'
 const page = await ctx.newPage();
 const calls = [];
 page.on('response', async r => { const q = r.request(); if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(q.method()) && /nexgenpilot|runasp/.test(r.url())) calls.push(`${r.status()} ${q.method()} ${new URL(r.url()).pathname} ${(await r.text().catch(() => '')).slice(0, 300)}`); });
-fs.mkdirSync('screenshots/journey', { recursive: true });
-let n = 20; const shot = async name => page.screenshot({ path: `screenshots/journey/${++n}-${name}.png`, fullPage: true });
+const SH = process.env.SHOTS || 'screenshots/journey';
+fs.mkdirSync(SH, { recursive: true });
+let n = 20; const shot = async name => page.screenshot({ path: `${SH}/${++n}-${name}.png`, fullPage: true });
 const text = async () => (await page.locator('body').innerText()).replace(/[\s​]+/g, ' ');
 const log = (k, v) => console.log(`${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`);
 
@@ -21,7 +22,8 @@ await page.goto(`${B2B}/bookings`); await page.waitForTimeout(5000);
 const row = page.locator('div, li, tr, a').filter({ hasText: ref }).filter({ hasText: /Mr |Mrs |Ms / }).last();
 const rowText = (await row.innerText().catch(() => '')).replace(/\s+/g, ' ');
 log('row', rowText);
-if (!/QA /.test(rowText)) throw new Error('not a QA booking - not touched');
+const GUARD = process.env.GUARD ? new RegExp(process.env.GUARD) : /QA /;   // GUARD=<guest surname> for a realistic DMC booking made by automation
+if (!GUARD.test(rowText)) throw new Error('booking does not match ' + GUARD + ' - not touched');
 await row.click(); await page.waitForTimeout(5000); await shot('booking-detail');
 log('detail url', page.url()); log('detail text', (await text()).split('Keep open')[1]?.slice(0, 3000));
 const btns = [...new Set((await page.locator('button:visible, a:visible').allInnerTexts()).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s && s.length < 40))];
