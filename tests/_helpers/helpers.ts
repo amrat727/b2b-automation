@@ -81,7 +81,8 @@ export async function openCheckout(page: Page, hotel: string, checkIn: Date, che
   const card = page.locator('div').filter({ hasText: hotel }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/i }) }).last();
   await card.getByRole('button', { name: /See \d+ rooms/i }).click({ timeout: 90_000 });
   let book = page.getByRole('button', { name: /^Book$/i }).first();
-  if (room) book = page.locator('div').filter({ hasText: room }).filter({ has: page.getByRole('button', { name: /^Book$/i }) }).last().getByRole('button', { name: /^Book$/i }).first();
+  // the first Book button AFTER the room's name (a div filter picked the page's first room - 10 Dec: Classic booked instead of Deluxe)
+  if (room) book = page.getByText(room).filter({ visible: true }).first().locator('xpath=following::button[normalize-space(.)="Book"][1]');
   await book.click({ timeout: 60_000 });
   await page.waitForURL(/\/checkout/, { timeout: 60_000 });
   await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now AED [\d,.]+/);   // checkout loads after the URL changes
