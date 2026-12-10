@@ -53,3 +53,90 @@ export async function searchHotels(page: Page, checkIn: Date, checkOut: Date, ci
 
 /** random letters only (names lose digits on some screens) */
 export const stamp = (n = 6) => Array.from({ length: n }, () => 'KLMNPQRSTVWX'[Math.floor(Math.random() * 12)]).join('');
+
+/* ------------------------------------------------------------------ booking helpers (DMC: realistic data only) */
+
+/** "2026-12-18" for a date picked in the search (local calendar day) */
+export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** today's date in Dubai (the company time zone), "2026-12-10" */
+export const dubaiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
+/** whole days from one "yyyy-mm-dd" to another */
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 864e5);
+
+/**
+ * A realistic guest couple for a booking on DMC (no "QA Auto" names there). Different on every run, so the
+ * ERP reservation can be found by the lead name; the B2B confirmation number then picks the right one.
+ */
+export function realisticGuests() {
+  const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+  const last = pick(['Kapoor', 'Haddad', 'Rahman', 'Menon', 'Okafor', 'Novak', 'Lindqvist', 'Moreau', 'Tanaka', 'Costa', 'Iyer', 'Farouk', 'Brennan', 'Petrov']);
+  const lead = pick(['Arjun', 'Omar', 'Lucas', 'Daniel', 'Karan', 'Mateo', 'Samuel', 'Yusuf', 'Adrian', 'Vikram']);
+  const partner = pick(['Ananya', 'Layla', 'Sofia', 'Emma', 'Meera', 'Clara', 'Nadia', 'Hana', 'Elena', 'Priya']);
+  return { lead, partner, last, leadName: `${lead} ${last}`, email: `${lead}.${last}@example.com`.toLowerCase() };
+}
+
+/** Search the hotel for the dates, open its rooms and press Book on the first room whose block matches `room` (default: the first room). Ends on the checkout. */
+export async function openCheckout(page: Page, hotel: string, checkIn: Date, checkOut: Date, room?: RegExp) {
+  await searchHotels(page, checkIn, checkOut);
+  const card = page.locator('div').filter({ hasText: hotel }).filter({ has: page.getByRole('button', { name: /See \d+ rooms/i }) }).last();
+  await card.getByRole('button', { name: /See \d+ rooms/i }).click({ timeout: 90_000 });
+  let book = page.getByRole('button', { name: /^Book$/i }).first();
+  if (room) book = page.locator('div').filter({ hasText: room }).filter({ has: page.getByRole('button', { name: /^Book$/i }) }).last().getByRole('button', { name: /^Book$/i }).first();
+  await book.click({ timeout: 60_000 });
+  await page.waitForURL(/\/checkout/, { timeout: 60_000 });
+  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now AED [\d,.]+/);   // checkout loads after the URL changes
+  return money((await pageText(page)).match(/Pay now AED ([\d,.]+)/)![1]);
+}
+
+/** Fill the checkout (lead Mr, partner Mrs, realistic contact), pay from the credit line; returns the B2B confirmation number. */
+export async function payFromCredit(page: Page, g: ReturnType<typeof realisticGuests>, reference: string): Promise<string> {
+  const f = (l: string) => page.getByLabel(new RegExp(`^${l}`)).first();
+  await f('Email').fill(g.email);
+  await f('Mobile').fill('501234567');
+  await f('Your reference').fill(reference);
+  const titles = page.getByRole('combobox', { name: /^Title/i });
+  for (let i = 0; i < await titles.count(); i++) { await titles.nth(i).click(); await page.getByRole('option', { name: ['Mr', 'Mrs'][i] ?? 'Mr', exact: true }).click(); }
+  const firsts = page.getByLabel(/^First name/), lasts = page.getByLabel(/^Last name/);
+  for (let i = 0; i < await firsts.count(); i++) { await firsts.nth(i).fill([g.lead, g.partner][i] ?? g.partner); await lasts.nth(i).fill(g.last); }
+  await page.getByRole('checkbox', { name: 'I accept the booking terms' }).filter({ visible: true }).first().check();
+  await page.getByRole('button', { name: /^Pay AED/i }).click();
+  const fromCredit = page.getByRole('button', { name: /from credit line/i });
+  await expect(fromCredit).toBeVisible({ timeout: 60_000 });      // step 2 "Secure payment": the room is held with the supplier
+  await fromCredit.click();
+  await expect(page.getByText('Booking confirmed')).toBeVisible({ timeout: 90_000 });
+  const conf = (await pageText(page)).match(/PH\d{6}-[A-Z0-9]{6}/)?.[0] ?? '';
+  expect(conf, 'confirmation number').not.toBe('');
+  return conf;
+}
+
+/** Open the booking of the lead guest from Bookings (reloads: a new booking shows late, PB2B-35); returns its page URL. */
+export async function openBooking(page: Page, leadName: string): Promise<string> {
+  await page.goto('/bookings');
+  const name = page.getByText(new RegExp(`Mr ${leadName}`)).first();
+  const t0 = Date.now();
+  while (!(await name.isVisible({ timeout: 5_000 }).catch(() => false)) && Date.now() - t0 < 180_000) { await page.waitForTimeout(5_000); await page.reload().catch(() => {}); }
+  await name.click();
+  await page.waitForURL(/\/bookings\/\d+/, { timeout: 60_000 });
+  return page.url();
+}
+
+/**
+ * Cancel the booking and accept whatever charge the dialog shows. Returns the charge and refund the dialog quoted
+ * BEFORE confirming, so the test can compare them with the contract.
+ */
+export async function cancelBooking(page: Page, bookingUrl: string): Promise<{ charge: number; refund: number }> {
+  await page.goto(bookingUrl);
+  await page.getByRole('button', { name: /^Cancel booking$/i }).click({ timeout: 60_000 });
+  const dlg = page.locator('[role=dialog]').last();
+  // non-breaking spaces and a middle dot between the amounts -> any separator
+  const re = /Charge\W{0,3}AED\W{0,3}([\d,.]+)\W{0,4}refund\W{0,3}AED\W{0,3}([\d,.]+)/i;
+  await expect(dlg).toContainText(re, { timeout: 60_000 });
+  const m = clean(await dlg.innerText()).match(re)!;
+  await dlg.getByRole('checkbox', { name: /I accept cancellation charges/i }).check();
+  const [res] = await Promise.all([
+    page.waitForResponse(r => /\/cancellations\/\d+\/confirm/.test(r.url()) && r.request().method() === 'POST', { timeout: 60_000 }),
+    dlg.getByRole('button', { name: /^Accept charges and cancel$/i }).click(),
+  ]);
+  expect(res.ok(), `cancel confirm answered ${res.status()}`).toBe(true);
+  return { charge: money(m[1]), refund: money(m[2]) };
+}
