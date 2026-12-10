@@ -15,7 +15,8 @@ import { b2bApi, contract, expectedRoomTotal, productAges, searchHotelRooms, win
  * child 4-12, adult 13+; Rove infant 0-1, child 2-11, adult 12+.
  *
  * Settings: B2B_PRICE_IN / B2B_PRICE_OUT (default 2027-02-10 / 2027-02-13, inside every contract and allotment above).
- * The agent's own markup must be 0 (checked first); a DMC price rule set at the same time would also move the prices.
+ * The prices are the NET the agent pays: the agent's own markup only adds a separate Sell price (G4, markup.spec.ts).
+ * A DMC price rule set at the same time would move them.
  */
 const IN = process.env.B2B_PRICE_IN || '2027-02-10';
 const OUT = process.env.B2B_PRICE_OUT || '2027-02-13';
@@ -30,13 +31,6 @@ const hotelContracts = async (supplier: number) => {
 const pick = (rooms: any[], productId: number, board: string) => rooms.find(r => Number(r.roomCode) === productId && r.board === board);
 
 test.afterAll(async () => { await erpDispose(); });
-
-test('PRICE-00: the agent has no markup of its own (else every price below is off by it)', async () => {
-  const m = await b2bApi('GET', '/business/markup');
-  expect(m.status).toBe(200);
-  const active = (m.body ?? []).flatMap((a: any) => a.rules ?? []).filter((r: any) => r.isActive && Number(r.value) !== 0);
-  expect(active, 'agent markup rules that are not 0').toEqual([]);
-});
 
 /* ============================================================================ G6 */
 test.describe('G6: contract priority - the higher number wins, room by room', () => {
