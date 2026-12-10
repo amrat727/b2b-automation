@@ -1,5 +1,6 @@
 import { test, expect } from '../_helpers/fixtures';
 import { blockWrites, pageText, searchHotels } from '../_helpers/helpers';
+import { B2B } from '../../env';
 
 /*
  * Reports, Users and the checkout Pay button - READ-ONLY (every save / booking call is blocked).
@@ -27,9 +28,9 @@ test.describe('Reports, Users, checkout', () => {
   });
 
   test('TC-USR-01: Users shows the last sign-in of the signed-in agent', async ({ page }) => {
-    test.fail(true, 'B2B-018 (PB2B-34): "Last sign-in —" for the agent that is signed in right now');
+    // B2B-018 (PB2B-34) "Last sign-in —" for the signed-in agent: passed on DMC on 10 Dec 2026, so no longer marked as a known failure
     await page.goto('/business/users');
-    await expect.poll(() => pageText(page), { timeout: 60_000 }).toContain('QA Auto B2B Agent');
+    await expect.poll(() => pageText(page), { timeout: 60_000 }).toContain(B2B.agentName);
     expect(await pageText(page)).not.toMatch(/Last sign-in —/);
   });
 

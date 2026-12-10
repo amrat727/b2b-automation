@@ -24,7 +24,7 @@ test.describe('B2B portal - login', () => {
     await page.getByRole('button', { name: /^Sign in$/i }).click();
     await expect(page).not.toHaveURL(/\/login(\?|$)/, { timeout: 60_000 });
     await expect(page.getByPlaceholder('Enter your password')).toHaveCount(0);
-    await expect(page.getByText('QA Auto B2B Agent').first()).toBeVisible();
+    await expect(page.getByText(B2B.agentName).first()).toBeVisible();   // 10 Dec: was "QA Auto B2B Agent" on Sandbox
     await expect(page.getByText(/^Wallet/).first()).toBeVisible();
     await expect(page.getByText(/^Credit/).first()).toBeVisible();
     fs.mkdirSync('screenshots', { recursive: true });

@@ -1,5 +1,6 @@
 import { test, expect } from '../_helpers/fixtures';
 import { blockWrites, pageText } from '../_helpers/helpers';
+import { B2B } from '../../env';
 
 /*
  * Every portal module opens for the QA agent: right address, its title, no browser error, no failed server call,
@@ -21,8 +22,8 @@ const PAGES: [string, string, RegExp, RegExp][] = [
   ['Sub-agents', '/business/subagents', /Sub-agents/, /Add sub-agent/],
   ['Markup', '/business/markup', /Markup/, /All products/],
   ['Markup earnings', '/business/earnings', /Markup earnings/, /This month.*Last 30 days/],
-  ['Users', '/business/users', /Users/, /QA Auto B2B Agent \(you\)/],
-  ['Profile', '/profile', /QA Auto B2B Agent/, /Agent ID/],
+  ['Users', '/business/users', /Users/, new RegExp(`${B2B.agentName} \\(you\\)`)],
+  ['Profile', '/profile', new RegExp(B2B.agentName), /Agent ID/],
 ];
 
 test.describe('Portal pages', () => {

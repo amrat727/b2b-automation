@@ -15,5 +15,6 @@ export const B2B = {
   company: process.env.B2B_COMPANY ?? '',
   username: process.env.B2B_USERNAME ?? '',
   password: process.env.B2B_PASSWORD ?? '',
+  agentName: process.env.B2B_AGENT_NAME ?? 'Sahil Chauhan',   // name the portal shows for the signed-in agent (10 Dec: DMC company)
 };
 export const SESSION = 'playwright/.auth/b2b.json';
