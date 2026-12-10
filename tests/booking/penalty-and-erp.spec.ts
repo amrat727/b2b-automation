@@ -19,7 +19,8 @@ import { Band, CHARGE, erpAllotmentBalance, erpDispose, erpChargeAmounts, erpGet
  *   B2B_PEN_IN      check-in yyyy-mm-dd   default today + 8 days (7-13 days before arrival = 50 % band)
  *   B2B_PEN_NIGHTS  nights                default 1
  *   B2B_PEN_RESUME  "<confirmation>:<lead first> <last>" - continue a booking a failed run made (no new booking)
- *   B2B_NR_HOTEL    hotel with a NON-REFUNDABLE rate for G2 - G2 is skipped without it
+ *   B2B_NR_HOTEL    hotel with a NON-REFUNDABLE rate   default "Creekside Heritage Hotel"
+ *   B2B_NR_ROOM     its non-refundable room           default "Heritage Classic Room" (contract 196)
  *   B2B_NR_IN       check-in for G2       default today + 60 days
  */
 const day = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -174,9 +175,10 @@ test.describe('G1 + G3: booking inside a charge period, checked in the ERP, then
 
 /* ===================================================================================== G2 */
 test.describe('G2: non-refundable rate - cancelling charges everything', () => {
-  const HOTEL = process.env.B2B_NR_HOTEL || '';
-  // 10 Dec 2026: no hotel contract on DMC has a non-refundable rate (all are free until 21 days before arrival)
-  test.skip(!HOTEL, 'needs B2B_NR_HOTEL: a hotel whose contract has a non-refundable rate (none on DMC on 10 Dec 2026)');
+  // DMC data made for this test (10 Dec 2026): Creekside Heritage Hotel > "Heritage Classic Room" (product 116), contract 196
+  // "Creekside Heritage 2027 Non-refundable Saver" (100 % from booking, 6 Jan - 30 Apr 2027), allotment 48 (5 rooms a night)
+  const HOTEL = process.env.B2B_NR_HOTEL || 'Creekside Heritage Hotel';
+  const ROOM = new RegExp(process.env.B2B_NR_ROOM || 'Heritage Classic Room');
   const IN = process.env.B2B_NR_IN ? day(process.env.B2B_NR_IN) : plus(today, 60);
   const OUT = plus(IN, 1);
   const G = realisticGuests();
@@ -195,7 +197,7 @@ test.describe('G2: non-refundable rate - cancelling charges everything', () => {
   test('NR-01: the non-refundable room is booked from the credit line; checkout says it is non-refundable', async () => {
     test.setTimeout(300_000);
     creditBefore = await creditAvailable(page);
-    price = await openCheckout(page, HOTEL, IN, OUT, /Non[- ]refundable/i);
+    price = await openCheckout(page, HOTEL, IN, OUT, ROOM);
     expect(await pageText(page)).toMatch(/Non[- ]refundable/i);
     confirmation = await payFromCredit(page, G, `${G.last} - ${HOTEL}`);
     bookingUrl = await openBooking(page, G.leadName);
