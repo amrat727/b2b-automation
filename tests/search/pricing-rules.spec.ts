@@ -39,7 +39,7 @@ test.describe('G6: contract priority - the higher number wins, room by room', ()
 
   for (const [productId, room] of [[113, 'Heritage Deluxe Room'], [114, 'Royal Majlis Suite']] as const) {
     test(`PRIO-${productId}: ${room} (in priority 1 and 2) is priced from the priority-2 contract`, async () => {
-      test.fail(true, 'KAN-238: B2B takes the LOWER priority (1) contract');
+      // KAN-238 (B2B took the priority-1 contract) passes since 11 Dec 2026 - kept as a regression check
       const win = winningContract(contracts, productId, IN);
       expect(win?.priority, 'a higher-priority contract exists for this room').toBeGreaterThan(1);
       const exp = expectedRoomTotal(win, productId, await productAges(productId), IN, OUT, 2, []);
@@ -82,7 +82,7 @@ test.describe('G5: child pricing by the room\'s own age bands', () => {
     test(`AGE-${hotel.name.split(' ')[0]}-${age}: ${room}, 2 adults + age ${age} - ${rule}`, async () => {
       // 10 Dec 2026: a baby under 2 is still counted as a third guest (Rove: Triple 1,653.75 instead of Double 1,323;
       // Creekside: 2,094.75 instead of 1,575). Same rule broken in the ERP Rate Check (KAN-242).
-      test.fail(age < 2, 'PB2B-41 / KAN-242: a baby under 2 is counted toward the room occupancy');
+      // PB2B-41 (baby under 2 counted toward occupancy) passes on B2B since 11 Dec 2026 - regression check
       if (!inUse[productId]) {
         const all = await hotelContracts(hotel.supplier);
         const base = await searchHotelRooms(hotel.name, IN, OUT, 2);
@@ -101,7 +101,7 @@ test.describe('G5: child pricing by the room\'s own age bands', () => {
   }
 
   test('AGE-NEG: a child age below 0 is refused, not priced', async () => {
-    test.fail(true, 'PB2B-44: child age -1 is accepted and priced');
+    // PB2B-44 (child age -1 accepted) passes since 11 Dec 2026 - regression check
     const r = await b2bApi('POST', '/business/hotel/search', { cityCode: 'DXB', checkIn: IN, checkOut: OUT, guestNationality: 'AE', rooms: [{ adults: 2, children: 1, childrenAges: [-1] }] });
     expect(r.status).toBe(400);
   });

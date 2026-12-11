@@ -106,13 +106,17 @@ test('LR-02: two agents pay for the LAST suite at the same moment -> only one is
   for (const [i, p] of pages.entries()) { await openCheckout(p, HOTEL, local(NIGHT), local(OUT), ROOM); await fillCheckout(p, guests[i], `${guests[i].last} - ${HOTEL}`); }
   // ...and pay at the same moment (step 1 holds the room with the supplier, step 2 takes the credit)
   await Promise.all(pages.map(p => p.getByRole('button', { name: /^Pay AED/i }).click()));
-  await Promise.all(pages.map(async p => {
-    const btn = p.getByRole('button', { name: /from credit line/i });
-    if (await btn.isVisible({ timeout: 60_000 }).catch(() => false)) await btn.click();
-  }));
+  // both wait for the payment step (each shows 'Held with the supplier'), then both press 'from credit line' together
+  const held = await Promise.all(pages.map(p => p.getByRole('button', { name: /from credit line/i }).waitFor({ timeout: 90_000 }).then(() => true, () => false)));
+  const heldTexts = await Promise.all(pages.map(async p => /Held with the supplier/i.test(await pageText(p))));
+  console.log('HOLDS', `payment step reached: ${held.join(', ')}; held with the supplier: ${heldTexts.join(', ')}`);
+  test.info().annotations.push({ type: 'holds', description: `payment step reached: ${held.join(', ')}; held with the supplier: ${heldTexts.join(', ')}` });
+  await Promise.all(pages.map((p, i) => held[i] ? p.getByRole('button', { name: /from credit line/i }).click() : Promise.resolve()));
   const results = await Promise.all(pages.map(p => outcome(p).catch(async () => ({ conf: '', text: (await pageText(p)).slice(0, 600) }))));
   results.forEach((r, i) => { if (r.conf) made.push({ lead: guests[i].leadName, conf: r.conf }); });
-  test.info().annotations.push({ type: 'race', description: results.map((r, i) => `${guests[i].leadName}: ${r.conf || 'NOT booked - ' + r.text}`).join(' | ') });
+  const raceLine = results.map((r, i) => `${guests[i].leadName}: ${r.conf || 'NOT booked - ' + r.text}`).join(' | ');
+  console.log('RACE', raceLine);
+  test.info().annotations.push({ type: 'race', description: raceLine });
   await Promise.all(pages.map(p => p.context().close()));
   expect(results.filter(r => r.conf).length, 'exactly one of the two agents got the last suite').toBe(1);
   expect(await balance(), 'allotment used up, never below 0').toBe(0);

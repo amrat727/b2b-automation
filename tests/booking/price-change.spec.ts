@@ -1,5 +1,6 @@
 import { test, expect } from '../_helpers/fixtures';
 import { erpDispose, erpGet, erpSend } from '../_helpers/erp-api';
+import { searchHotelRooms } from '../_helpers/pricing';
 import { fillCheckout, money, openCheckout, pageText, realisticGuests } from '../_helpers/helpers';
 
 /*
@@ -7,7 +8,8 @@ import { fillCheckout, money, openCheckout, pageText, realisticGuests } from '..
  * search and the payment -> the agent must see (and pay) the NEW price, never the old one.
  *
  * How: open the checkout for Creekside Heritage Deluxe, 3 nights in March 2027, while the early-booking promotion
- * CHH-EB10 (id 43, 10 %) is on: AED 1,417.50. Then switch the promotion OFF in the ERP (the price becomes 1,575.00)
+ * CHH-EB10 (id 43, 10 %) is on (price with the promotion, read from the search). Then switch the promotion OFF in the ERP
+ * (the price becomes the search's original price, without the 10 %)
  * and carry on with the checkout.
  *
  * CHANGES A SETTING, NO BOOKING: promotion 43 is off for about a minute and is ALWAYS switched back on (afterAll).
@@ -22,6 +24,8 @@ const G = realisticGuests();
 
 test.describe.configure({ mode: 'serial' });
 let wasActive = true;
+let withPromo = 0, without = 0, summary = 0;
+const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 test.beforeAll(async () => { wasActive = (await erpGet(`/suppliers/services/promotions/${PROMO}`)).isActive; expect(wasActive, 'promotion 43 is on before the test').toBe(true); });
 test.afterAll(async () => {
   if (wasActive && !(await erpGet(`/suppliers/services/promotions/${PROMO}`)).isActive) await erpSend('POST', `/suppliers/services/promotions/${PROMO}/activate`, {});
@@ -33,26 +37,41 @@ test.afterAll(async () => {
   expect(now.status, 'promotion 43 still approved').toBe(2);
 });
 
-test('PC-01: promotion switched off after the checkout opened -> Pay shows the new price (1,575.00), not 1,417.50', async ({ page }) => {
+test('PC-01: promotion switched off after the checkout opened -> Pay shows the new price, not the promotion price', async ({ page }) => {
   test.setTimeout(400_000);
+  const room = (await searchHotelRooms(HOTEL, IN, OUT, 2)).find((r: any) => /Heritage Deluxe Room/.test(r.name) && r.promotions?.length) as any;
+  expect(room, 'Deluxe offered with the early booking').toBeTruthy();
+  withPromo = room.totalPrice; without = room.originalPrice;
+  test.info().annotations.push({ type: 'prices', description: `with the promotion ${withPromo}, without ${without}` });
   const old = await openCheckout(page, HOTEL, local(IN), local(OUT), /Heritage Deluxe Room/);
-  expect(old, 'checkout opened with the early-booking price').toBeCloseTo(1417.5, 2);
+  expect(old, 'checkout opened with the early-booking price').toBeCloseTo(withPromo, 2);
   await erpSend('POST', `/suppliers/services/promotions/${PROMO}/deactivate`, {});
   await fillCheckout(page, G, `${G.last} - ${HOTEL}`);
   await page.getByRole('button', { name: /^Pay AED/i }).click();
-  // the "Secure payment" step re-checks the price with the supplier: it must show the new price or stop with a message
-  await expect.poll(async () => {
-    const t = await pageText(page);
-    return /price (has )?changed|new price|price.*(updated|different)/i.test(t) || /AED 1,575\.00/.test(t) || /from credit line/i.test(t);
-  }, { timeout: 90_000 }).toBe(true);
+  // the price is checked again when Pay is pressed: 11 Dec 2026 the checkout stops with
+  // "The price of this room has changed to AED 1,732.50 - review it and check out again" (the right behaviour)
+  const changed = new RegExp(`price of this room has changed to AED ${fmt(without).replace('.', '\\.')}`, 'i');
+  const fromCredit = page.getByRole('button', { name: /from credit line/i });
+  await expect.poll(async () => changed.test(await pageText(page)) || await fromCredit.isVisible(), { timeout: 90_000 }).toBe(true);
   const t = await pageText(page);
-  test.info().annotations.push({ type: 'pay step', description: t.slice(t.indexOf('Checkout'), t.indexOf('Checkout') + 900) });
-  const shown = [...t.matchAll(/AED ([\d,]+\.\d\d)/g)].map(m => money(m[1]));
-  expect(shown, 'the old price is not offered for payment').not.toContain(1417.5);
-  expect(shown, 'the new price is shown').toContain(1575);
+  test.info().annotations.push({ type: 'pay step', description: t.slice(t.indexOf('Checkout'), t.indexOf('Checkout') + 400) });
+  expect(t, 'the agent is told the new price').toMatch(changed);
+  // the money: Pay again opens the payment step - the credit-line button must ask for the NEW price
+  await page.getByRole('button', { name: /^Pay AED/i }).click();
+  await expect(fromCredit).toBeVisible({ timeout: 60_000 });
+  const btn = await fromCredit.innerText();
+  test.info().annotations.push({ type: 'second Pay', description: btn });
+  expect(money(btn.match(/AED\W*([\d,]+\.\d\d)/)![1]), 'the credit line is charged the new price').toBeCloseTo(without, 2);
+  summary = money((await pageText(page)).match(/Pay now AED ([\d,.]+)/)![1]);   // the right-hand Payment box (PC-02)
+  // the test never presses the credit-line button: nothing is paid, the supplier hold runs out by itself
 });
 
-test('PC-02: the checkout opened again shows the new price', async ({ page }) => {
+test('PC-02: after the price change the Payment box shows the new price too', async () => {
+  test.fail(true, 'PB2B-55: the Payment box and the Pay button keep the old price after the price-change message');
+  expect(summary, 'Payment box Pay now').toBeCloseTo(without, 2);
+});
+
+test('PC-03: the checkout opened again shows the new price', async ({ page }) => {
   test.setTimeout(300_000);
-  expect(await openCheckout(page, HOTEL, local(IN), local(OUT), /Heritage Deluxe Room/)).toBeCloseTo(1575, 2);
+  expect(await openCheckout(page, HOTEL, local(IN), local(OUT), /Heritage Deluxe Room/)).toBeCloseTo(without, 2);
 });

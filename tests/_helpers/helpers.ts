@@ -12,7 +12,7 @@ export async function blockWrites(page: Page, allow: RegExp = /search|details|av
   return blocked;
 }
 
-export const clean = (s: string | null | undefined) => (s ?? '').replace(/[\s​]+/g, ' ').trim();
+export const clean = (s: string | null | undefined) => (s ?? '').replace(/[\s\u2060\ufeff​]+/g, ' ').trim();
 /** visible text of the page body */
 export const pageText = async (page: Page) => clean(await page.locator('body').innerText());
 /** "AED 2,203.20" -> 2203.2 */
