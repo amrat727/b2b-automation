@@ -19,7 +19,8 @@ import { cancelBooking, creditAvailable, dubaiToday, daysBetween, money, openChe
  *
  * ERP writes (approved for this gap): AMM-04 sends the team's quote and completes the request through the ERP API,
  * as the reservations team would in Amendment Requests.
- * Settings: B2B_AMM_IN (default 2027-03-15), B2B_AMM_PEN_DAYS (default 8 days ahead for B), B2B_AMM_SKIP_PENALTY=1.
+ * Settings: B2B_AMM_IN (default 2027-03-15), B2B_AMM_PEN_DAYS (default 8 days ahead for B), B2B_AMM_SKIP_PENALTY=1,
+ * B2B_AMM_QUOTE=1 (run AMM-04, off while KAN-248 is open), B2B_AMM_PEN_RESUME=<booking no.> (carry on a stopped B run).
  */
 const A_IN = process.env.B2B_AMM_IN || '2027-03-15';
 const plus = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -166,6 +167,9 @@ test.describe('G8-A: shorter stay, date shift, team quote paid by the agent', ()
 
   test('AMM-04: special request -> team quotes AED 157.50 in the ERP -> agent accepts and pays from credit', async () => {
     test.setTimeout(400_000);
+    // KAN-248: the ERP cannot Complete an accepted, paid request, and until then the booking cannot be cancelled -
+    // so by default the run skips this step instead of leaving a locked booking behind. B2B_AMM_QUOTE=1 runs it.
+    test.skip(process.env.B2B_AMM_QUOTE !== '1', 'KAN-248: Complete fails, the booking would stay locked (set B2B_AMM_QUOTE=1 to run)');
     const newIn = plus(A_IN, 7);
     // agent asks
     await page.goto(bookingUrl);
@@ -236,7 +240,7 @@ test.describe('G8-B: change inside a penalty band', () => {
   const RESUME = process.env.B2B_AMM_PEN_RESUME;   // B2B booking number of a run that stopped after booking
   let inDate = IN_DEFAULT;
   let page: Page;
-  let bookingUrl = '', confirmation = '', price = 0, bands: Band[] = [], cancelled = false;
+  let bookingUrl = '', confirmation = '', price = 0, bands: Band[] = [], cancelled = false, shortened = false;
 
   test.beforeAll(async ({ browser }) => { page = await browser.newPage(); });
   test.afterAll(async () => {
@@ -247,6 +251,8 @@ test.describe('G8-B: change inside a penalty band', () => {
 
   test('PEN-AMM-01: 2 nights, then one night shorter -> the removed night is charged at the band, the rest comes back', async () => {
     test.setTimeout(500_000);
+    // 10 Dec 2026: the Review offers the whole removed night back ("You get back AED 441.00" instead of 220.50)
+    test.fail(true, 'PB2B-54: shortening inside a penalty band refunds the removed night in full');
     let IN = IN_DEFAULT;
     if (RESUME) {            // a run that booked but stopped: carry on with that booking (no second booking)
       bookingUrl = `/bookings/${RESUME}`;
@@ -271,13 +277,17 @@ test.describe('G8-B: change inside a penalty band', () => {
     expect(q.now, 'new price = 1 night').toBeCloseTo(removed, 2);
     expect(q.charge, 'charge for the removed night').toBeCloseTo(expected, 2);
     await confirmChange(page);
+    shortened = true;
     expect(await creditAvailable(page), 'refund = removed night - charge').toBeCloseTo(before + removed - expected, 2);
   });
 
-  test('PEN-AMM-02: cancel the remaining night -> charged at the band', async () => {
+  test('PEN-AMM-02: cancel what is left -> charged at the band', async () => {
     test.setTimeout(300_000);
-    const night = price / 2;
-    const expected = expectedCharge(bands, daysBetween(dubaiToday(), inDate), night, 1);
+    test.skip(!bookingUrl, 'no booking');
+    // while PB2B-54 is open PEN-AMM-01 stops before the change: then the whole 2-night stay is cancelled
+    const left = shortened ? price / 2 : price;
+    const night = left;
+    const expected = expectedCharge(bands, daysBetween(dubaiToday(), inDate), left, shortened ? 1 : 2);
     const { charge, refund } = await cancelBooking(page, bookingUrl);
     cancelled = true;
     expect(charge).toBeCloseTo(expected, 2);
