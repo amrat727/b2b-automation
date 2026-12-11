@@ -104,3 +104,14 @@ export function expectedCharge(bands: Band[], daysBefore: number, total: number,
     : band.chargeValue;
   return Math.round(Math.min(c, total) * 100) / 100;
 }
+
+/** B2B booking page path of a new booking (/bookings/<ERP reservation id>), found through the ERP by lead name +
+ *  confirmation - the B2B bookings list can take minutes to show a new booking. Waits up to 3 minutes. */
+export async function erpBookingPath(leadName: string, confirmation: string): Promise<string> {
+  for (let i = 0; i < 18; i++) {
+    const r = await erpReservationByConfirmation(leadName, confirmation);
+    if (r) return `/bookings/${r.reservation.id}`;
+    await new Promise(res => setTimeout(res, 10_000));
+  }
+  throw new Error(`no ERP reservation for ${leadName} / ${confirmation} after 3 minutes`);
+}

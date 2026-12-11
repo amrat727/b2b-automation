@@ -83,3 +83,55 @@ export function winningContract(contracts: any[], productId: number, date: strin
     .filter(c => c.status === 2 && c.isActive !== false && c.validFrom <= date && c.validTo >= date && c.rates.some((r: any) => r.supplierProductId === productId && r.fromDate <= date && r.toDate >= date))
     .sort((a, b) => b.priority - a.priority)[0];
 }
+
+/* ------------------------------------------------------------------ promotions (gap G12) */
+const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const daysFrom = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+
+/** every promotion of a hotel supplier (full records) */
+export async function hotelPromotions(supplierId: number): Promise<any[]> {
+  const l = await erpGet(`/suppliers/${supplierId}/service-types/68/promotions`);
+  const rows = Array.isArray(l) ? l : (l.items ?? []);
+  return Promise.all(rows.map((p: any) => erpGet(`/suppliers/services/promotions/${p.id}`)));
+}
+
+/**
+ * Expected total with the promotions, worked out from the ERP records:
+ *  - a promotion counts when it is active and approved, sold today (sellFrom..sellTo), for this contract / room,
+ *    the stay has its minimum (and maximum) nights and it is booked far enough ahead (row bookBefore)
+ *  - a discount row takes its % off each night that falls in the row's dates
+ *  - a stay-pay row (stay X pay X-free) makes the cheapest free nights of each X nights in its dates free
+ *  - promotions marked combinable with each other are added together, each on the original price
+ *    (that is what the portal does on 11 Dec 2026 - owner to confirm); otherwise the single best promotion applies
+ */
+export function expectedWithPromotions(c: any, productId: number, ages: AgePolicy, inD: string, outD: string, adults: number, childAges: number[], promos: any[], today: string) {
+  const nights = nightsOf(inD, outD);
+  const price = nights.map(n => expectedRoomTotal(c, productId, ages, n, addDays(n, 1), adults, childAges).total);
+  const base = Math.round(price.reduce((a, b) => a + b, 0) * 100) / 100;
+  const ahead = daysFrom(today, inD);
+  const eligible = promos.filter(p => p.isActive && p.status === 2
+    && (!p.contractIds?.length || p.contractIds.includes(c.id)) && (!p.productIds?.length || p.productIds.includes(productId))
+    && p.sellFrom <= today && p.sellTo >= today && nights.length >= (p.minNights || 0) && (!p.maxNights || nights.length <= p.maxNights)
+    && !(p.blackouts ?? []).some((b: any) => nights.some(n => n >= b.fromDate && n <= b.toDate)));
+  const saving = (p: any) => {
+    let s = 0;
+    for (const d of p.discounts ?? []) nights.forEach((n, i) => {
+      if (n >= d.fromDate && n <= d.toDate && ahead >= (d.bookBefore || 0)) s += d.discountType === 0 ? price[i] * d.discountValue / 100 : d.discountValue;
+    });
+    for (const sp of p.stayPays ?? []) {
+      const inRange = nights.map((n, i) => ({ n, p: price[i] })).filter(x => x.n >= sp.fromDate && x.n <= sp.toDate && ahead >= (sp.bookBefore || 0));
+      const free = Math.floor(inRange.length / sp.stayNights) * sp.freeNights;
+      s += inRange.map(x => x.p).sort((a, b) => a - b).slice(0, free).reduce((a, b) => a + b, 0);
+    }
+    return Math.round(s * 100) / 100;
+  };
+  const withSaving = eligible.map(p => ({ p, s: saving(p) })).filter(x => x.s > 0);
+  const together = (a: any, b: any) => a.isCombinable && b.isCombinable && (a.combinableWithIds ?? []).includes(b.id) && (b.combinableWithIds ?? []).includes(a.id);
+  let best: { names: string[]; s: number } = { names: [], s: 0 };
+  for (const x of withSaving) {                // each promotion alone, and with every one combinable with it
+    const group = [x, ...withSaving.filter(y => y !== x && together(x.p, y.p))];
+    const s = Math.round(group.reduce((a, g) => a + g.s, 0) * 100) / 100;
+    if (s > best.s) best = { names: group.map(g => g.p.promotionName), s };
+  }
+  return { base, total: Math.round((base - best.s) * 100) / 100, applied: best.names, why: `base ${base} - ${best.s} (${best.names.join(' + ') || 'no promotion'})` };
+}
