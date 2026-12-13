@@ -85,8 +85,9 @@ export async function openCheckout(page: Page, hotel: string, checkIn: Date, che
   if (room) book = page.getByText(room).filter({ visible: true }).first().locator('xpath=following::button[normalize-space(.)="Book"][1]');
   await book.click({ timeout: 60_000 });
   await page.waitForURL(/\/checkout/, { timeout: 60_000 });
-  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now AED [\d,.]+/);   // checkout loads after the URL changes
-  return money((await pageText(page)).match(/Pay now AED ([\d,.]+)/)![1]);
+  // checkout loads after the URL changes; 13 Dec build: "Pay now 1 service AED 840.00" (was "Pay now AED 840.00")
+  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED [\d,.]+/);
+  return money((await pageText(page)).match(/Pay now (?:\d+ services? )?AED ([\d,.]+)/)![1]);
 }
 
 /** Fill the checkout (lead Mr, partner Mrs, realistic contact) and accept the booking terms - does not pay. */
@@ -136,10 +137,11 @@ export async function cancelBooking(page: Page, bookingUrl: string): Promise<{ c
   await page.getByRole('button', { name: /^Cancel booking$/i }).click({ timeout: 60_000 });
   const dlg = page.locator('[role=dialog]').last();
   // non-breaking spaces and a middle dot between the amounts -> any separator
-  const re = /Charge\W{0,3}AED\W{0,3}([\d,.]+)\W{0,4}refund\W{0,3}AED\W{0,3}([\d,.]+)/i;
+  // 13 Dec build: "Cancellation charges AED 420.00 Refund AED 0.00" (was "Charge AED .. · refund AED ..")
+  const re = /Charges?\W{0,3}AED\W{0,3}([\d,.]+)\W{0,4}refund\W{0,3}AED\W{0,3}([\d,.]+)/i;
   await expect(dlg).toContainText(re, { timeout: 60_000 });
   const m = clean(await dlg.innerText()).match(re)!;
-  await dlg.getByRole('checkbox', { name: /I accept cancellation charges/i }).check();
+  await dlg.getByRole('checkbox', { name: /I accept (cancellation charges|AED\W+[\d,.]+ in charges)/i }).check();
   const [res] = await Promise.all([
     page.waitForResponse(r => /\/cancellations\/\d+\/confirm/.test(r.url()) && r.request().method() === 'POST', { timeout: 60_000 }),
     dlg.getByRole('button', { name: /^Accept charges and cancel$/i }).click(),
