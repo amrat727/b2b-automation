@@ -62,12 +62,12 @@ test('PC-01: promotion switched off after the checkout opened -> Pay shows the n
   const btn = await fromCredit.innerText();
   test.info().annotations.push({ type: 'second Pay', description: btn });
   expect(money(btn.match(/AED\W*([\d,]+\.\d\d)/)![1]), 'the credit line is charged the new price').toBeCloseTo(without, 2);
-  summary = money((await pageText(page)).match(/Pay now AED ([\d,.]+)/)![1]);   // the right-hand Payment box (PC-02)
+  summary = money((await pageText(page)).match(/Pay now (?:\d+ services? )?AED ([\d,.]+)/)![1]);   // the right-hand Payment box (PC-02)
+  console.log(`PB2B-55: promotion price ${withPromo}, new price ${without}, Pay button ${btn}, Payment box ${summary}`);
   // the test never presses the credit-line button: nothing is paid, the supplier hold runs out by itself
 });
 
 test('PC-02: after the price change the Payment box shows the new price too', async () => {
-  test.fail(true, 'PB2B-55: the Payment box and the Pay button keep the old price after the price-change message');
   expect(summary, 'Payment box Pay now').toBeCloseTo(without, 2);
 });
 

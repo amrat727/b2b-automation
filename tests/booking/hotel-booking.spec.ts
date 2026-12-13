@@ -72,7 +72,7 @@ test.describe('Booking journey - hotel on credit line', () => {
     await page.getByRole('button', { name: /^Book$/i }).first().click();
     await page.waitForURL(/\/checkout/, { timeout: 60_000 });
     await expect.poll(() => pageText(page)).toMatch(/Marina Bay Hotel.*Deluxe Room Marina View( – Twin)?/);
-    await expect.poll(() => pageText(page), { timeout: 60_000 }).toContain('Pay now AED 2,203.20');   // checkout loads after the URL changes
+    await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED 2,203\.20/);   // checkout loads after the URL changes
   });
 
   test('TC-BOOK-03: checkout - fill contact, reference and QA guests, accept terms', async () => {

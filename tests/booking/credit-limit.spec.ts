@@ -56,7 +56,7 @@ test('CR-01: price one dirham above the available credit -> refused, nothing boo
   const before = await credit();
   await setLimit(before.used + price - 1, `available ${price - 1} for a ${price} booking`);
   await page.reload();
-  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now AED [\d,.]+/);
+  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED [\d,.]+/);
   await fillCheckout(page, G, `${G.last} - ${HOTEL}`);
   await page.getByRole('button', { name: /^Pay AED/i }).click();
   const fromCredit = page.getByRole('button', { name: /from credit line/i });

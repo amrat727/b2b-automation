@@ -73,7 +73,7 @@ test.describe('Booking changes - instant date change, special request, withdraw'
     await card.getByRole('button', { name: /See \d+ rooms/i }).click({ timeout: 90_000 });
     await page.getByRole('button', { name: /^Book$/i }).first().click();
     await page.waitForURL(/\/checkout/, { timeout: 60_000 });
-    await expect.poll(() => pageText(page), { timeout: 60_000 }).toContain('Pay now AED 2,203.20');
+    await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED 2,203\.20/);
     const f = (l: string) => page.getByLabel(new RegExp(`^${l}`)).first();
     await f('Email').fill(`qa.auto.b2b.${S.toLowerCase()}@example.com`);
     await f('Mobile').fill('501234567');
