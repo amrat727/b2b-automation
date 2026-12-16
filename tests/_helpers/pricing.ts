@@ -123,15 +123,15 @@ export function expectedWithPromotions(c: any, productId: number, ages: AgePolic
       const free = Math.floor(inRange.length / sp.stayNights) * sp.freeNights;
       s += inRange.map(x => x.p).sort((a, b) => a - b).slice(0, free).reduce((a, b) => a + b, 0);
     }
-    return Math.round(s * 100) / 100;
+    return s; // not rounded: rounding the saving first made the total 1 fil too low (2223.375 -> portal 2223.38, 16 Dec)
   };
   const withSaving = eligible.map(p => ({ p, s: saving(p) })).filter(x => x.s > 0);
   const together = (a: any, b: any) => a.isCombinable && b.isCombinable && (a.combinableWithIds ?? []).includes(b.id) && (b.combinableWithIds ?? []).includes(a.id);
   let best: { names: string[]; s: number } = { names: [], s: 0 };
   for (const x of withSaving) {                // each promotion alone, and with every one combinable with it
     const group = [x, ...withSaving.filter(y => y !== x && together(x.p, y.p))];
-    const s = Math.round(group.reduce((a, g) => a + g.s, 0) * 100) / 100;
+    const s = group.reduce((a, g) => a + g.s, 0);
     if (s > best.s) best = { names: group.map(g => g.p.promotionName), s };
   }
-  return { base, total: Math.round((base - best.s) * 100) / 100, applied: best.names, why: `base ${base} - ${best.s} (${best.names.join(' + ') || 'no promotion'})` };
+  return { base, total: Math.round((base - best.s + 1e-6) * 100) / 100, applied: best.names, why: `base ${base} - ${best.s} (${best.names.join(' + ') || 'no promotion'})` };
 }
