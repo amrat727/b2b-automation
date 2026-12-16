@@ -12,6 +12,11 @@ type Fields = { shown: string[]; hidden: string[]; required: string[] };
 const LEAD: Fields = { shown: ['Email', 'Dial code', 'Mobile', 'Country', 'City', 'Address', 'Your reference'], hidden: ['Country code', 'City code', 'Address line 2'], required: ['Email', 'Mobile'] };
 const HOTEL: Fields = { shown: ['Title', 'First name', 'Last name', 'Estimated arrival', 'Bed preference', 'Special requests'], hidden: ['Smoking room'], required: ['Title', 'First name', 'Last name'] };
 const ACTIVITY: Fields = { shown: ['Title', 'First name', 'Last name', 'Pickup point / hotel', 'Preferred language', 'Special requests'], hidden: ['Date of birth', 'Mobile on the day'], required: ['Title', 'First name', 'Last name'] };
+// Pickup date is also in the ERP list, but B2B takes it from the search and only shows it, so it is not a field here. ERP rule for transfers: lead only.
+const TRANSFER: Fields = {
+  shown: ['Title', 'First name', 'Last name', 'Mobile on the day', 'Pickup from', 'Drop at', 'Pickup time', 'Flight / train no.', 'Pieces of luggage', 'Child seat needed', 'Special requests'],
+  hidden: [], required: ['Title', 'First name', 'Last name', 'Mobile on the day', 'Pickup from', 'Drop at', 'Pickup time'],
+};
 
 /** Every short text on screen that can be a field name (dropdowns have no real <label>, so all small elements are read). */
 const texts = (page: Page) => page.locator('body *').evaluateAll(els => [...new Set(els
@@ -44,14 +49,23 @@ test('CF-01: hotel checkout shows exactly the fields of the ERP setting', async 
   await compare(page, HOTEL, 'hotel');
 });
 
+/** "Book" on an activity or transfer puts it in the agent's cart first: allow only that call; the returned function takes the item out again. */
+async function allowCart(page: Page) {
+  await blockWrites(page, /search|details|availability|autocomplete|suggest|lookup|preview|terms|render|auth|refresh|cart\/items/i);
+  let added: { url: string; auth: string; id: string } | undefined;
+  page.on('request', r => {
+    if (r.method() === 'POST' && /\/cart\/items$/.test(r.url())) added = { url: r.url(), auth: r.headers().authorization ?? '', id: r.postDataJSON()?.itemId };
+  });
+  return async () => {
+    if (!added) return;
+    const r = await page.request.delete(`${added.url}/${encodeURIComponent(added.id)}`, { headers: { authorization: added.auth } });
+    expect.soft(r.status(), 'the service is removed from the cart again').toBe(200);
+  };
+}
+
 test('CF-02: activity checkout shows exactly the fields of the ERP setting', async ({ page }) => {
   test.setTimeout(240_000);
-  // "Book" puts the tour in the agent's cart first, so only the cart call is allowed; the item is removed at the end
-  const blocked = await blockWrites(page, /search|details|availability|autocomplete|suggest|lookup|preview|terms|render|auth|refresh|cart\/items/i);
-  let added: { url: string; headers: Record<string, string>; body: any } | undefined;
-  page.on('response', async r => {
-    if (r.request().method() === 'POST' && /\/cart\/items$/.test(r.url())) added = { url: r.url(), headers: await r.request().allHeaders(), body: await r.json().catch(() => null) };
-  });
+  const emptyCart = await allowCart(page);
   await page.goto('/search/activity');
   const city = page.getByPlaceholder('Enter destination');
   await city.click();
@@ -60,12 +74,36 @@ test('CF-02: activity checkout shows exactly the fields of the ERP setting', asy
   await page.getByRole('button', { name: /^Search Activities$/i }).click();
   const card = page.locator('div').filter({ hasText: /Dubai City Tour/ }).filter({ has: page.getByRole('button', { name: /See \d+ Option/i }) }).last();
   await card.getByRole('button', { name: /See \d+ Option/i }).click({ timeout: 90_000 });
-  await page.getByRole('button', { name: /^Book$/i }).filter({ visible: true }).first().click({ timeout: 60_000 });
-  await page.waitForURL(/\/checkout/, { timeout: 60_000 }).catch(e => { throw new Error(`checkout did not open; blocked calls: ${JSON.stringify(blocked)}\n${e.message}`); });
-  await compare(page, ACTIVITY, 'activity');
-  for (const item of added?.body?.items ?? []) {
-    if (item.displayName !== 'Dubai City Tour - Half Day') continue; // anything else in the cart is not ours
-    const r = await page.request.delete(`${added!.url}/${encodeURIComponent(item.itemId)}`, { headers: { authorization: added!.headers.authorization ?? '' } });
-    expect.soft(r.status(), 'the tour is removed from the cart again').toBe(200);
-  }
+  try {
+    await page.getByRole('button', { name: /^Book$/i }).filter({ visible: true }).first().click({ timeout: 60_000 });
+    await page.waitForURL(/\/checkout/, { timeout: 60_000 });
+    await compare(page, ACTIVITY, 'activity');
+  } finally { await emptyCart(); }
+});
+
+test('CF-03: transfer checkout shows exactly the fields of the ERP setting', async ({ page }) => {
+  test.setTimeout(240_000);
+  const emptyCart = await allowCart(page);
+  await page.goto('/search/transfers');
+  const city = page.getByPlaceholder('Search city');
+  await city.click();
+  await city.pressSequentially('Dubai', { delay: 80 });
+  await page.getByRole('option').first().click();
+  const landmark = page.getByPlaceholder('Choose a landmark');
+  await landmark.nth(0).click();
+  await page.getByRole('option', { name: 'Dubai International Airport (DXB)' }).click();
+  await landmark.nth(1).click();
+  await page.getByRole('option', { name: 'Dubai Marina' }).click();
+  await page.getByPlaceholder('DD MMM YYYY').click();
+  const day = page.locator(`[role=gridcell][data-timestamp="${new Date(2027, 1, 18).getTime()}"]`);
+  for (let i = 0; i < 14 && !(await day.isVisible()); i++) await page.getByRole('button', { name: /next month/i }).click();
+  await day.click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Search Transfers$/i }).click();
+  const card = page.locator('div').filter({ hasText: 'DXB Airport to Dubai Hotel - Private Sedan' }).filter({ has: page.getByRole('button', { name: /^Book$/ }) }).last();
+  try {
+    await card.getByRole('button', { name: /^Book$/ }).first().click({ timeout: 90_000 });
+    await page.waitForURL(/\/checkout/, { timeout: 60_000 });
+    await compare(page, TRANSFER, 'transfer');
+  } finally { await emptyCart(); }
 });
