@@ -10,6 +10,8 @@ setup('sign in the QA agent and save the session', async ({ page }) => {
   await page.getByPlaceholder('Your sign-in ID').fill(B2B.username);
   await page.getByPlaceholder('Enter your password').fill(B2B.password);
   await page.getByRole('button', { name: /^Sign in$/i }).click();
+  // A Super Admin is asked "Who are you working for?" after signing in: go on as the agent itself
+  await page.getByRole('button', { name: 'Continue as Myself' }).click({ timeout: 20_000 }).catch(() => {});
   await expect(page, 'still on the login page - check the B2B login in .env').not.toHaveURL(/\/login(\?|$)/, { timeout: 60_000 });
   fs.mkdirSync('playwright/.auth', { recursive: true });
   await page.context().storageState({ path: SESSION });

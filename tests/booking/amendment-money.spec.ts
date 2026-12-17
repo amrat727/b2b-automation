@@ -179,7 +179,7 @@ test.describe('G8-A: shorter stay, date shift, team quote paid by the agent', ()
     await dlg(page).locator('textarea:visible').first().fill(`Guests land at 06:30 on ${newIn}. Please arrange early check-in from 08:00 and send the price.`);
     await dlg(page).getByRole('button', { name: /^Review$/i }).click();
     const [res] = await Promise.all([
-      page.waitForResponse(r => /\/business\/bookings\/\d+\/amendments$/.test(r.url()) && r.request().method() === 'POST', { timeout: 60_000 }),
+      page.waitForResponse(r => /\/bookings\/\d+\/amendments$/.test(r.url()) && r.request().method() === 'POST', { timeout: 60_000 }),
       dlg(page).getByRole('button', { name: /^Send Request$/i }).click(),
     ]);
     expect(res.status()).toBe(200);
