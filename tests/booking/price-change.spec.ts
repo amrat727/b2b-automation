@@ -1,7 +1,7 @@
 import { test, expect } from '../_helpers/fixtures';
 import { erpDispose, erpGet, erpSend } from '../_helpers/erp-api';
 import { searchHotelRooms } from '../_helpers/pricing';
-import { fillCheckout, money, openCheckout, pageText, realisticGuests } from '../_helpers/helpers';
+import { creditLineButton, fillCheckout, money, openCheckout, pageText, realisticGuests } from '../_helpers/helpers';
 
 /*
  * Gap G11 of reports/Test-Cases/Booking-Flow-Scenario-Gaps.md (erp-automation repo): the price changes between the
@@ -51,18 +51,18 @@ test('PC-01: promotion switched off after the checkout opened -> Pay shows the n
   // the price is checked again when Pay is pressed: 11 Dec 2026 the checkout stops with
   // "The price of this room has changed to AED 1,732.50 - review it and check out again" (the right behaviour)
   const changed = new RegExp(`price of this room has changed to AED ${fmt(without).replace('.', '\\.')}`, 'i');
-  const fromCredit = page.getByRole('button', { name: /from credit line/i });
-  await expect.poll(async () => changed.test(await pageText(page)) || await fromCredit.isVisible(), { timeout: 90_000 }).toBe(true);
+  const payStep = page.getByRole('button', { name: /from credit line/i }).or(page.getByText(/^Credit line$/i)).filter({ visible: true }).first();
+  await expect.poll(async () => changed.test(await pageText(page)) || await payStep.isVisible(), { timeout: 90_000 }).toBe(true);
   const t = await pageText(page);
   test.info().annotations.push({ type: 'pay step', description: t.slice(t.indexOf('Checkout'), t.indexOf('Checkout') + 400) });
   expect(t, 'the agent is told the new price').toMatch(changed);
   // the money: Pay again opens the payment step - the credit-line button must ask for the NEW price
   await page.getByRole('button', { name: /^Pay AED/i }).click();
-  await expect(fromCredit).toBeVisible({ timeout: 60_000 });
+  const fromCredit = await creditLineButton(page);
   const btn = await fromCredit.innerText();
   test.info().annotations.push({ type: 'second Pay', description: btn });
   expect(money(btn.match(/AED\W*([\d,]+\.\d\d)/)![1]), 'the credit line is charged the new price').toBeCloseTo(without, 2);
-  summary = money((await pageText(page)).match(/Pay now (?:\d+ services? )?AED ([\d,.]+)/)![1]);   // the right-hand Payment box (PC-02)
+  summary = money((await pageText(page)).match(/Pay now (?:\d+ services? )?AED ([\d,.]+)/i)![1]);   // the right-hand Payment box (PC-02)
   console.log(`PB2B-55: promotion price ${withPromo}, new price ${without}, Pay button ${btn}, Payment box ${summary}`);
   // the test never presses the credit-line button: nothing is paid, the supplier hold runs out by itself
 });

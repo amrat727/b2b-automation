@@ -1,4 +1,4 @@
-import { Page, expect } from '@playwright/test';
+import { Page, expect, type Locator } from '@playwright/test';
 
 /** Blocks every save (POST/PUT/PATCH/DELETE) except reads that use POST (searches, previews). Returns the list of blocked calls. */
 export async function blockWrites(page: Page, allow: RegExp = /search|details|availability|autocomplete|suggest|lookup|preview|terms|render|auth|refresh/i): Promise<string[]> {
@@ -86,8 +86,8 @@ export async function openCheckout(page: Page, hotel: string, checkIn: Date, che
   await book.click({ timeout: 60_000 });
   await page.waitForURL(/\/checkout/, { timeout: 60_000 });
   // checkout loads after the URL changes; 13 Dec build: "Pay now 1 service AED 840.00" (was "Pay now AED 840.00")
-  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED [\d,.]+/);
-  return money((await pageText(page)).match(/Pay now (?:\d+ services? )?AED ([\d,.]+)/)![1]);
+  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED [\d,.]+/i);   // 29 Dec 2026 build: the label is in capitals
+  return money((await pageText(page)).match(/Pay now (?:\d+ services? )?AED ([\d,.]+)/i)![1]);
 }
 
 /** Fill the checkout (lead Mr, partner Mrs, realistic contact) and accept the booking terms - does not pay. */
@@ -103,12 +103,24 @@ export async function fillCheckout(page: Page, g: ReturnType<typeof realisticGue
   await page.getByRole('checkbox', { name: 'I accept the booking terms' }).filter({ visible: true }).first().check();
 }
 
+/**
+ * Step 2 "Secure payment" (the room is held with the supplier): returns the button "Pay AED .. from Credit Line", not pressed yet.
+ * 29 Dec 2026 build: "Credit line" must be chosen first; older builds showed the button at once.
+ */
+export async function creditLineButton(page: Page, timeout = 60_000): Promise<Locator> {
+  const button = page.getByRole('button', { name: /from credit line/i }).filter({ visible: true }).last();
+  const option = page.getByText(/^Credit line$/i).filter({ visible: true }).first();
+  await expect(button.or(option).first()).toBeVisible({ timeout });
+  if (!(await button.isVisible())) await option.click({ timeout: 10_000 });
+  await expect(button).toBeVisible();
+  return button;
+}
+
 /** Fill the checkout, pay from the credit line; returns the B2B confirmation number. */
 export async function payFromCredit(page: Page, g: ReturnType<typeof realisticGuests>, reference: string): Promise<string> {
   await fillCheckout(page, g, reference);
   await page.getByRole('button', { name: /^Pay AED/i }).click();
-  const fromCredit = page.getByRole('button', { name: /from credit line/i });
-  await expect(fromCredit).toBeVisible({ timeout: 60_000 });      // step 2 "Secure payment": the room is held with the supplier
+  const fromCredit = await creditLineButton(page);
   await fromCredit.click();
   await expect(page.getByText('Booking confirmed')).toBeVisible({ timeout: 90_000 });
   const conf = (await pageText(page)).match(/PH\d{6}-[A-Z0-9]{6}/)?.[0] ?? '';

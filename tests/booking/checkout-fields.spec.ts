@@ -5,7 +5,7 @@ import { blockWrites, openCheckout, pageText } from '../_helpers/helpers';
 /*
  * CHECKOUT FIELDS: what the ERP (Content Studio > Checkout Fields, portal default) says must be what the agent sees.
  * READ ONLY: opens the checkout, never pays (all saves are blocked).
- * Fails until PB2B-65 is fixed (Country, City and Address of the lead contact are not shown).
+ * Fails since 29 Dec 2026: Country, City and Address of the lead contact are missing again (PB2B-65 came back).
  * The expected lists are the DMC settings of 16 Dec 2026; change them when the settings change.
  */
 type Fields = { shown: string[]; hidden: string[]; required: string[] };
@@ -25,7 +25,7 @@ const texts = (page: Page) => page.locator('body *').evaluateAll(els => [...new 
 const bare = (l: string) => l.replace(/\*/g, '').trim().toLowerCase();
 
 async function compare(page: Page, product: Fields, name: string) {
-  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED [\d,.]+/);
+  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED [\d,.]+/i);
   await page.waitForTimeout(3000);
   await page.screenshot({ path: `test-results/${name}-checkout.png`, fullPage: true });
   const all = await texts(page);

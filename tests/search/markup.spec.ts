@@ -9,6 +9,9 @@ import { b2bApi } from '../_helpers/pricing';
  *   - % markup: Sell = net x (1 + %);  Fixed markup: Sell = net + amount;  per product type (hotel markup does not
  *     touch activities and the other way round)
  *
+ * 29 Dec 2026: the server now refuses a markup of 0 ("A markup must be above 0"), so these tests stop at setMarkup and change nothing.
+ * The agent's own markup IS 0, so the restore in afterAll would be refused too: solve that before making setMarkup pass.
+ *
  * CHANGES A SETTING: sets the QA agent's markup for the run and ALWAYS puts the original back (afterAll).
  * Nothing is booked: every save on the page is blocked. Approved by the product owner on 10 Dec 2026.
  * A second agent ("different agents see different sell prices") is not covered: the QA agent has no sub-agent.
@@ -74,8 +77,8 @@ test('MK-01: hotel markup 10 % - Markup page preview, Sell = net x 1.10 on every
   await page.locator('div').filter({ hasText: /Heritage Classic Room/ }).filter({ has: page.getByRole('button', { name: /^Book$/i }) }).last()
     .getByRole('button', { name: /^Book$/i }).first().click();
   await page.waitForURL(/\/checkout/, { timeout: 60_000 });
-  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now AED [\d,.]+/);
-  expect(money((await pageText(page)).match(/Pay now AED ([\d,.]+)/)![1]), 'the agent pays the net price, not the sell price').toBe(classic!.net);
+  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED [\d,.]+/i);
+  expect(money((await pageText(page)).match(/Pay now (?:\d+ services? )?AED ([\d,.]+)/i)![1]), 'the agent pays the net price, not the sell price').toBe(classic!.net);
 });
 
 test('MK-02: hotel markup fixed AED 100 - Sell = net + 100 on every room', async ({ page }) => {

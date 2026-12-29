@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import { test, expect, skipWorkAs } from '../_helpers/fixtures';
-import { creditAvailable, money, pageText, searchHotels, stamp } from '../_helpers/helpers';
+import { creditAvailable, creditLineButton, money, pageText, searchHotels, stamp } from '../_helpers/helpers';
 
 /*
  * END-TO-END hotel booking on the CREDIT LINE - REAL QA booking, cancelled at the end (free-cancellation window).
@@ -72,7 +72,7 @@ test.describe('Booking journey - hotel on credit line', () => {
     await page.getByRole('button', { name: /^Book$/i }).first().click();
     await page.waitForURL(/\/checkout/, { timeout: 60_000 });
     await expect.poll(() => pageText(page)).toMatch(/Marina Bay Hotel.*Deluxe Room Marina View( – Twin)?/);
-    await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED 2,203\.20/);   // checkout loads after the URL changes
+    await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED 2,203\.20/i);   // checkout loads after the URL changes
   });
 
   test('TC-BOOK-03: checkout - fill contact, reference and QA guests, accept terms', async () => {
@@ -90,8 +90,7 @@ test.describe('Booking journey - hotel on credit line', () => {
 
   test('TC-BOOK-04: pay from the credit line -> "Booking confirmed" with a confirmation number', async () => {
     await page.getByRole('button', { name: /^Pay AED/i }).click();
-    const fromCredit = page.getByRole('button', { name: /from credit line/i });
-    await expect(fromCredit).toBeVisible({ timeout: 60_000 });          // second step "Secure payment" (room held with the supplier)
+    const fromCredit = await creditLineButton(page);          // second step "Secure payment" (room held with the supplier)
     expect(await pageText(page)).toMatch(/Held with the supplier/);
     await fromCredit.click();
     await expect(page.getByText('Booking confirmed')).toBeVisible({ timeout: 90_000 });

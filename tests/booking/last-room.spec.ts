@@ -1,7 +1,7 @@
 import { test, expect } from '../_helpers/fixtures';
 import type { Page } from '@playwright/test';
 import { erpBookingPath, erpDispose, erpGet } from '../_helpers/erp-api';
-import { cancelBooking, fillCheckout, openCheckout, pageText, realisticGuests } from '../_helpers/helpers';
+import { cancelBooking, creditLineButton, fillCheckout, openCheckout, pageText, realisticGuests } from '../_helpers/helpers';
 import { searchHotelRooms } from '../_helpers/pricing';
 
 /*
@@ -81,8 +81,7 @@ test('LR-01: double click on Pay -> one booking, allotment down by one, credit t
   const used0 = await creditUsed();
   await fillCheckout(page, g, `${g.last} - ${HOTEL}`);
   await page.getByRole('button', { name: /^Pay AED/i }).dblclick();
-  const fromCredit = page.getByRole('button', { name: /from credit line/i });
-  await expect(fromCredit).toBeVisible({ timeout: 60_000 });
+  const fromCredit = await creditLineButton(page);
   await fromCredit.dblclick();
   const r = await outcome(page);
   expect(r.conf, `confirmed - page said: ${r.text}`).not.toBe('');
@@ -107,11 +106,11 @@ test('LR-02: two agents pay for the LAST suite at the same moment -> only one is
   // ...and pay at the same moment (step 1 holds the room with the supplier, step 2 takes the credit)
   await Promise.all(pages.map(p => p.getByRole('button', { name: /^Pay AED/i }).click()));
   // both wait for the payment step (each shows 'Held with the supplier'), then both press 'from credit line' together
-  const held = await Promise.all(pages.map(p => p.getByRole('button', { name: /from credit line/i }).waitFor({ timeout: 90_000 }).then(() => true, () => false)));
+  const held = await Promise.all(pages.map(p => creditLineButton(p, 90_000).catch(() => null)));
   const heldTexts = await Promise.all(pages.map(async p => /Held with the supplier/i.test(await pageText(p))));
-  console.log('HOLDS', `payment step reached: ${held.join(', ')}; held with the supplier: ${heldTexts.join(', ')}`);
-  test.info().annotations.push({ type: 'holds', description: `payment step reached: ${held.join(', ')}; held with the supplier: ${heldTexts.join(', ')}` });
-  await Promise.all(pages.map((p, i) => held[i] ? p.getByRole('button', { name: /from credit line/i }).click() : Promise.resolve()));
+  console.log('HOLDS', `payment step reached: ${held.map(h => !!h).join(', ')}; held with the supplier: ${heldTexts.join(', ')}`);
+  test.info().annotations.push({ type: 'holds', description: `payment step reached: ${held.map(h => !!h).join(', ')}; held with the supplier: ${heldTexts.join(', ')}` });
+  await Promise.all(held.map(b => b?.click()));
   const results = await Promise.all(pages.map(p => outcome(p).catch(async () => ({ conf: '', text: (await pageText(p)).slice(0, 600) }))));
   results.forEach((r, i) => { if (r.conf) made.push({ lead: guests[i].leadName, conf: r.conf }); });
   const raceLine = results.map((r, i) => `${guests[i].leadName}: ${r.conf || 'NOT booked - ' + r.text}`).join(' | ');

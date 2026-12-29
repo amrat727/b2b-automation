@@ -1,6 +1,6 @@
 import { test, expect } from '../_helpers/fixtures';
 import { erpDispose, erpGet, erpSend } from '../_helpers/erp-api';
-import { cancelBooking, creditAvailable, fillCheckout, openBooking, openCheckout, pageText, realisticGuests } from '../_helpers/helpers';
+import { cancelBooking, creditAvailable, creditLineButton, fillCheckout, openBooking, openCheckout, pageText, realisticGuests } from '../_helpers/helpers';
 
 /*
  * Gap G7 of reports/Test-Cases/Booking-Flow-Scenario-Gaps.md (erp-automation repo): credit limit edges.
@@ -56,12 +56,12 @@ test('CR-01: price one dirham above the available credit -> refused, nothing boo
   const before = await credit();
   await setLimit(before.used + price - 1, `available ${price - 1} for a ${price} booking`);
   await page.reload();
-  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED [\d,.]+/);
+  await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED [\d,.]+/i);
   await fillCheckout(page, G, `${G.last} - ${HOTEL}`);
   await page.getByRole('button', { name: /^Pay AED/i }).click();
-  const fromCredit = page.getByRole('button', { name: /from credit line/i });
   // either the credit-line option is not offered / disabled, or choosing it is refused with a reason
-  if (await fromCredit.isEnabled({ timeout: 30_000 }).catch(() => false)) await fromCredit.click();
+  const fromCredit = await creditLineButton(page, 30_000).catch(() => null);
+  if (await fromCredit?.isEnabled()) await fromCredit!.click();
   await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/not enough|insufficient|exceed|credit limit|available credit/i);
   await expect(page.getByText('Booking confirmed')).toHaveCount(0);
   const after = await credit();
@@ -75,7 +75,7 @@ test('CR-02: price exactly equal to the available credit -> booked, available be
   expect(await openCheckout(page, HOTEL, local(IN), local(OUT), ROOM)).toBe(price);
   await fillCheckout(page, G, `${G.last} - ${HOTEL}`);
   await page.getByRole('button', { name: /^Pay AED/i }).click();
-  await page.getByRole('button', { name: /from credit line/i }).click({ timeout: 60_000 });
+  await (await creditLineButton(page)).click();
   await expect(page.getByText('Booking confirmed')).toBeVisible({ timeout: 90_000 });
   bookingUrl = await openBooking(page, G.leadName);
   const after = await credit();

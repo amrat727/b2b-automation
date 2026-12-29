@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import { test, expect, skipWorkAs } from '../_helpers/fixtures';
-import { creditAvailable, pageText, searchHotels, stamp } from '../_helpers/helpers';
+import { creditAvailable, creditLineButton, pageText, searchHotels, stamp } from '../_helpers/helpers';
 
 /*
  * END-TO-END booking CHANGES (amendments) on the portal - REAL QA booking on the credit line, cancelled at the end.
@@ -73,7 +73,7 @@ test.describe('Booking changes - instant date change, special request, withdraw'
     await card.getByRole('button', { name: /See \d+ rooms/i }).click({ timeout: 90_000 });
     await page.getByRole('button', { name: /^Book$/i }).first().click();
     await page.waitForURL(/\/checkout/, { timeout: 60_000 });
-    await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED 2,203\.20/);
+    await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(/Pay now (?:\d+ services? )?AED 2,203\.20/i);
     const f = (l: string) => page.getByLabel(new RegExp(`^${l}`)).first();
     await f('Email').fill(`qa.auto.b2b.${S.toLowerCase()}@example.com`);
     await f('Mobile').fill('501234567');
@@ -84,7 +84,7 @@ test.describe('Booking changes - instant date change, special request, withdraw'
     for (let i = 0; i < await firsts.count(); i++) { await firsts.nth(i).fill(`QA ${['Lead', 'Guest'][i] ?? 'Extra'}`); await lasts.nth(i).fill(`Auto ${S}`); }
     await page.getByRole('checkbox', { name: 'I accept the booking terms' }).filter({ visible: true }).first().check();
     await page.getByRole('button', { name: /^Pay AED/i }).click();
-    await page.getByRole('button', { name: /from credit line/i }).click({ timeout: 60_000 });
+    await (await creditLineButton(page)).click();
     await expect(page.getByText('Booking confirmed')).toBeVisible({ timeout: 90_000 });
     await page.goto('/bookings');
     const name = page.getByText(`Mr QA Lead Auto ${S}`).first();
