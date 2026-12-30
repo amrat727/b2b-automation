@@ -115,3 +115,9 @@ export async function erpBookingPath(leadName: string, confirmation: string): Pr
   }
   throw new Error(`no ERP reservation for ${leadName} / ${confirmation} after 3 minutes`);
 }
+
+/** ERP reservations (newest 100) named after this lead guest that are not cancelled: [{ id, name }] */
+export async function liveReservationsOf(leadName: string): Promise<{ id: number; name: string }[]> {
+  return list(await erpGet(`/reservations?Page=1&PageSize=100&Search=${encodeURIComponent(leadName)}`))
+    .filter((r: any) => String(r.name).includes(leadName) && !/cancel/i.test(r.status?.name ?? ''));
+}

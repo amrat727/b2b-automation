@@ -1,23 +1,25 @@
 import { test, expect } from '../_helpers/fixtures';
 import { erpDispose, erpGet, erpSend } from '../_helpers/erp-api';
-import { searchHotelRooms } from '../_helpers/pricing';
-import { creditLineButton, fillCheckout, money, openCheckout, pageText, realisticGuests } from '../_helpers/helpers';
+import { contractPrice, searchHotelRooms } from '../_helpers/pricing';
+import { creditLineButton, dubaiToday, fillCheckout, money, openCheckout, pageText, realisticGuests } from '../_helpers/helpers';
 
 /*
  * Gap G11 of reports/Test-Cases/Booking-Flow-Scenario-Gaps.md (erp-automation repo): the price changes between the
  * search and the payment -> the agent must see (and pay) the NEW price, never the old one.
  *
  * How: open the checkout for Creekside Heritage Deluxe, 3 nights in March 2027, while the early-booking promotion
- * CHH-EB10 (id 43, 10 %) is on (price with the promotion, read from the search). Then switch the promotion OFF in the ERP
- * (the price becomes the search's original price, without the 10 %)
+ * CHH-EB10 (id 43, 10 %) is on (contract price less 10 %). Then switch the promotion OFF in the ERP (the price becomes
+ * the plain contract price)
  * and carry on with the checkout.
+ *
+ * Both prices are worked out from the ERP contract 193 and the promotion (contractPrice) and compared with the search.
  *
  * CHANGES A SETTING, NO BOOKING: promotion 43 is off for about a minute and is ALWAYS switched back on (afterAll).
  * The test never clicks "from credit line", so nothing is paid or booked. Other runs that price Creekside in March
  * at the same time would see the full price - run it alone.
  */
 const PROMO = 43;
-const HOTEL = 'Creekside Heritage Hotel';
+const HOTEL = 'Creekside Heritage Hotel', SUPPLIER = 408, PRODUCT = 113;
 const IN = '2027-03-15', OUT = '2027-03-18';
 const local = (d: string) => new Date(d + 'T00:00:00');
 const G = realisticGuests();
@@ -41,7 +43,10 @@ test('PC-01: promotion switched off after the checkout opened -> Pay shows the n
   test.setTimeout(400_000);
   const room = (await searchHotelRooms(HOTEL, IN, OUT, 2)).find((r: any) => /Heritage Deluxe Room/.test(r.name) && r.promotions?.length) as any;
   expect(room, 'Deluxe offered with the early booking').toBeTruthy();
-  withPromo = room.totalPrice; without = room.originalPrice;
+  const e = await contractPrice(SUPPLIER, PRODUCT, IN, OUT, dubaiToday());
+  withPromo = e.total; without = e.base;
+  expect(withPromo, 'the promotion lowers the price').toBeLessThan(without);
+  expect([room.totalPrice, room.originalPrice], 'search: price with the promotion, price before it = the contract').toEqual([withPromo, without]);
   test.info().annotations.push({ type: 'prices', description: `with the promotion ${withPromo}, without ${without}` });
   const old = await openCheckout(page, HOTEL, local(IN), local(OUT), /Heritage Deluxe Room/);
   expect(old, 'checkout opened with the early-booking price').toBeCloseTo(withPromo, 2);

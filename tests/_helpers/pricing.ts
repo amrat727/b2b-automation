@@ -135,3 +135,24 @@ export function expectedWithPromotions(c: any, productId: number, ages: AgePolic
   }
   return { base, total: Math.round((base - best.s + 1e-6) * 100) / 100, applied: best.names, why: `base ${base} - ${best.s} (${best.names.join(' + ') || 'no promotion'})` };
 }
+
+/* ------------------------------------------------------------------ price of a hotel booking (tests/booking) */
+
+/**
+ * What a hotel stay must cost the agent, worked out from the ERP contract and promotions - never from the portal.
+ * Contract used: approved, active, on sale today, prices the room on every night; of several the LOWER priority number
+ * wins (Contract help text "the lower number wins", KAN-449 retested 28 Dec 2026; before that the higher number won, KAN-238).
+ * The price is for the contract's own meal plan (the first Book button of the room).
+ */
+export async function contractPrice(supplierId: number, productId: number, inD: string, outD: string, today: string, adults = 2) {
+  const l = await erpGet(`/suppliers/${supplierId}/service-types/68/contracts`);
+  const all = await Promise.all((Array.isArray(l) ? l : l.items ?? []).map((c: any) => contract(c.id)));
+  const ages = await productAges(productId);
+  const c = all
+    .filter((x: any) => x.status === 2 && x.isActive !== false && (!x.sellFrom || x.sellFrom <= today) && (!x.sellTo || x.sellTo >= today)
+      && Number.isFinite(expectedRoomTotal(x, productId, ages, inD, outD, adults, []).total))
+    .sort((a: any, b: any) => a.priority - b.priority)[0];
+  if (!c) throw new Error(`no approved contract of supplier ${supplierId} prices room ${productId} for ${inD}..${outD}`);
+  const e = expectedWithPromotions(c, productId, ages, inD, outD, adults, [], await hotelPromotions(supplierId), today);
+  return { ...e, board: c.mealPlanName as string, bands: c.cancellationPolicies, why: `${c.contractName}: ${e.why} = ${e.total}` };
+}

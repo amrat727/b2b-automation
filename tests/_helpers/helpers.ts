@@ -1,4 +1,6 @@
 import { Page, expect, type Locator } from '@playwright/test';
+import { erpBookingPath, erpGet, liveReservationsOf } from './erp-api';
+import { b2bApi } from './pricing';
 
 /** Blocks every save (POST/PUT/PATCH/DELETE) except reads that use POST (searches, previews). Returns the list of blocked calls. */
 export async function blockWrites(page: Page, allow: RegExp = /search|details|availability|autocomplete|suggest|lookup|preview|terms|render|auth|refresh/i): Promise<string[]> {
@@ -97,7 +99,16 @@ export async function fillCheckout(page: Page, g: ReturnType<typeof realisticGue
   await f('Mobile').fill('501234567');
   await f('Your reference').fill(reference);
   const titles = page.getByRole('combobox', { name: /^Title/i });
-  for (let i = 0; i < await titles.count(); i++) { await titles.nth(i).click(); await page.getByRole('option', { name: ['Mr', 'Mrs'][i] ?? 'Mr', exact: true }).click(); }
+  // the open list hides the rest of the page from getByRole: wait until it is closed and the title is in the box (30 Dec 2026: a list stayed open)
+  for (let i = 0, n = await titles.count(); i < n; i++) {
+    const title = ['Mr', 'Mrs'][i] ?? 'Mr';
+    await expect(async () => {
+      if (!(await page.getByRole('listbox').isVisible())) await titles.nth(i).click({ timeout: 5_000 });
+      await page.getByRole('option', { name: title, exact: true }).click({ timeout: 5_000 });
+      await expect(page.getByRole('listbox')).toBeHidden({ timeout: 5_000 });
+      await expect(titles.nth(i)).toHaveText(title, { timeout: 5_000 });
+    }).toPass({ timeout: 60_000 });
+  }
   const firsts = page.getByLabel(/^First name/), lasts = page.getByLabel(/^Last name/);
   for (let i = 0; i < await firsts.count(); i++) { await firsts.nth(i).fill([g.lead, g.partner][i] ?? g.partner); await lasts.nth(i).fill(g.last); }
   await page.getByRole('checkbox', { name: 'I accept the booking terms' }).filter({ visible: true }).first().check();
@@ -147,17 +158,46 @@ export async function openBooking(page: Page, leadName: string): Promise<string>
 export async function cancelBooking(page: Page, bookingUrl: string): Promise<{ charge: number; refund: number }> {
   await page.goto(bookingUrl);
   await page.getByRole('button', { name: /^Cancel booking$/i }).click({ timeout: 60_000 });
-  const dlg = page.locator('[role=dialog]').last();
+  const dlg = page.locator('[role=dialog]:visible').last();
   // non-breaking spaces and a middle dot between the amounts -> any separator
-  // 13 Dec build: "Cancellation charges AED 420.00 Refund AED 0.00" (was "Charge AED .. · refund AED ..")
-  const re = /Charges?\W{0,3}AED\W{0,3}([\d,.]+)\W{0,4}refund\W{0,3}AED\W{0,3}([\d,.]+)/i;
-  await expect(dlg).toContainText(re, { timeout: 60_000 });
+  // 30 Dec 2026 build: "Cancellation charge None Refund AED 1,134.00" (13 Dec: "Cancellation charges AED 420.00 Refund AED 0.00")
+  const re = /Charges?\W{0,3}(None|AED\W{0,3}[\d,.]+)\W{0,4}refund\W{0,3}(None|AED\W{0,3}[\d,.]+)/i;
+  await expect.poll(async () => clean(await dlg.innerText()), { timeout: 60_000 }).toMatch(re);
   const m = clean(await dlg.innerText()).match(re)!;
-  await dlg.getByRole('checkbox', { name: /I accept (cancellation charges|AED\W+[\d,.]+ in charges)/i }).check();
+  // "I want to cancel — there's no charge" (30 Dec 2026), before that "I accept cancellation charges of AED .." / "I accept AED .. in charges"
+  await dlg.getByRole('checkbox', { name: /I want to cancel|I accept (cancellation charges|AED\W+[\d,.]+ in charges)/i }).check();
   const [res] = await Promise.all([
-    page.waitForResponse(r => /\/cancellations\/\d+\/confirm/.test(r.url()) && r.request().method() === 'POST', { timeout: 60_000 }),
-    dlg.getByRole('button', { name: /^Accept charges and cancel$/i }).click(),
+    page.waitForResponse(r => /\/cancellations\/\d+\/confirm/.test(r.url()) && r.request().method() === 'POST', { timeout: 90_000 }),
+    dlg.getByRole('button', { name: /^(Accept charges and cancel|Cancel booking)$/i }).click(),
   ]);
   expect(res.ok(), `cancel confirm answered ${res.status()}`).toBe(true);
-  return { charge: money(m[1]), refund: money(m[2]) };
+  const value = (s: string) => /none/i.test(s) ? 0 : money(s);
+  return { charge: value(m[1]), refund: value(m[2]) };
+}
+
+/** 1134 -> "1,134.00" */
+export const amount = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** the same, ready to put inside a RegExp: "1,134\.00" */
+export const amountRe = (n: number) => amount(n).replace(/\./g, '\\.');
+
+/** A realistic couple whose name is on none of the agent's bookings yet, so a row with this name can only be this run's. */
+export async function newGuests() {
+  const r = await b2bApi('GET', '/business/bookings');
+  if (r.status !== 200) throw new Error(`bookings list -> HTTP ${r.status} (session expired? run the setup project)`);
+  const taken = (r.body?.items ?? r.body).map((b: any) => String(b.leadTraveller));
+  for (let i = 0; i < 200; i++) { const g = realisticGuests(); if (!taken.some((t: string) => t.includes(g.leadName))) return g; }
+  throw new Error('every guest name is used already - add names to realisticGuests()');
+}
+
+/**
+ * Clean-up after a stopped run: cancels this run's booking if it is still live and checks in the ERP that it is Cancelled.
+ * Found by its page address (after a change the confirmation number is new), the confirmation number, or by the lead name (unique, see newGuests) when the run stopped before reading it.
+ */
+export async function cancelLeftover(page: Page, leadName: string, confirmation = '', bookingUrl = '') {
+  const ids = bookingUrl ? [Number(bookingUrl.split('/').pop())] : confirmation ? [Number((await erpBookingPath(leadName, confirmation)).split('/').pop())] : (await liveReservationsOf(leadName)).map(r => r.id);
+  for (const id of ids) {
+    const status = async () => String((await erpGet(`/reservations/${id}`)).status?.name);
+    if (!/cancel/i.test(await status())) console.log(`clean-up: cancelled ${id}`, await cancelBooking(page, `/bookings/${id}`));
+    await expect.poll(status, { timeout: 120_000, message: `ERP reservation ${id} (${leadName}) is cancelled` }).toMatch(/cancel/i);
+  }
 }
