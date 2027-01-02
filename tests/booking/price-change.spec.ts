@@ -66,8 +66,11 @@ test('PC-01: promotion switched off after the checkout opened -> Pay shows the n
   const fromCredit = await creditLineButton(page);
   const btn = await fromCredit.innerText();
   test.info().annotations.push({ type: 'second Pay', description: btn });
-  expect(money(btn.match(/AED\W*([\d,]+\.\d\d)/)![1]), 'the credit line is charged the new price').toBeCloseTo(without, 2);
-  summary = money((await pageText(page)).match(/Pay now (?:\d+ services? )?AED ([\d,.]+)/i)![1]);   // the right-hand Payment box (PC-02)
+  // build of 2 Jan 2027: the button says only "Pay from Credit Line" - the amount is checked there only if it is written on it
+  const onButton = btn.match(/AED\W*([\d,]+\.\d\d)/);
+  if (onButton) expect(money(onButton[1]), 'the credit line is charged the new price').toBeCloseTo(without, 2);
+  summary = money((await pageText(page)).match(/Pay now (?:\d+ services? )?AED\W*([\d,.]+)/i)![1]);   // the Payment box (PC-02)
+  expect(summary, 'the payment step asks for the new price').toBeCloseTo(without, 2);
   console.log(`PB2B-55: promotion price ${withPromo}, new price ${without}, Pay button ${btn}, Payment box ${summary}`);
   // the test never presses the credit-line button: nothing is paid, the supplier hold runs out by itself
 });

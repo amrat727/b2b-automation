@@ -66,7 +66,8 @@ test.describe('Booking journey - hotel on credit line', () => {
     await page.getByRole('button', { name: /^Pay AED/i }).click();
     const fromCredit = await creditLineButton(page);          // second step "Secure payment" (room held with the supplier)
     expect(await pageText(page)).toMatch(/Held with the supplier/i);
-    expect(await fromCredit.innerText(), 'the button asks for the contract price').toMatch(new RegExp(amountRe(PRICE)));
+    // build of 2 Jan 2027: the button says only "Pay from Credit Line", the amount stands next to it as "Pay now"
+    expect(await pageText(page), 'the payment step asks for the contract price').toMatch(new RegExp(`Pay now (?:\\d+ services? )?AED\\W*${amountRe(PRICE)}`, 'i'));
     paid = true;
     await fromCredit.click();
     await expect(page.getByText('Booking confirmed')).toBeVisible({ timeout: 90_000 });
