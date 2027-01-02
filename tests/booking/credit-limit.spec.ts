@@ -76,8 +76,8 @@ test('CR-01: price one dirham above the available credit -> refused, nothing boo
   const fromCredit = await creditLineButton(page, 30_000).catch(() => null);
   console.log('CR-01 page:', (await pageText(page)).match(/Payment method.{0,500}|Secure payment.{0,500}/i)?.[0]);
   if (await fromCredit?.isEnabled()) { paid = true; await fromCredit!.click(); }   // paid: clean up if it is booked after all
-  // 30 Dec 2026 build: 'Credit line Available AED 471.50 AED .. used of AED .. Short by AED 1.00 — request a higher limit from Wallet & credit.'
-  const refusal = /Credit line Available AED\W*([\d,.]+) .{0,80}Short by AED\W*([\d,.]+) — request a higher limit/;
+  // 2 Jan 2027 build: 'Credit line AED 471.50 available Short by AED 1.00 · Request a higher limit from Wallet & credit'
+  const refusal = /Credit line AED\W*([\d,.]+) available .{0,80}Short by AED\W*([\d,.]+) · Request a higher limit/;
   await expect.poll(() => pageText(page), { timeout: 60_000 }).toMatch(refusal);
   const m = (await pageText(page)).match(refusal)!;
   expect(money(m[2]), 'short by = price less the available credit shown (CR-04 compares that figure with the ERP)').toBeCloseTo(price - money(m[1]), 2);
@@ -95,7 +95,7 @@ test('CR-02: price exactly equal to the available credit -> booked, available be
   await fillCheckout(page, G, `${G.last} - ${HOTEL}`);
   await page.getByRole('button', { name: /^Pay AED/i }).click();
   await expect(page.getByText(/^Credit line$/i).or(page.getByRole('button', { name: /from credit line/i })).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
-  expect(await pageText(page), 'enough credit: nothing is short').not.toMatch(/Credit line Available.{0,140}Short by AED/);
+  expect(await pageText(page), 'enough credit: nothing is short').not.toMatch(/Credit line AED\W*[\d,.]+ available.{0,140}Short by AED/);
   const fromCredit = await creditLineButton(page);
   await expect(fromCredit, `Pay from credit line with exactly ${price} available - page: ${(await pageText(page)).match(/Credit line.{0,160}/i)?.[0]}`).toBeEnabled();
   paid = true;

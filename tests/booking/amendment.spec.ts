@@ -36,6 +36,8 @@ test.describe('Booking changes - instant date change, special request, withdraw'
   const dlg = () => page.locator('[role=dialog]:visible').last();
   // innerText keeps the spaces between elements (toContainText on the dialog does not)
   const seen = (re: RegExp | string, timeout = 60_000) => expect.poll(() => pageText(page), { timeout }).toMatch(re);
+  // by its text: the accessible name of several buttons in the dialog is their tooltip
+  const btn = (name: string) => dlg().locator('button', { hasText: new RegExp(`^${name}$`) });
   const AED = (n: number) => `AED\\W*${amountRe(n)}`;
   const openModify = async () => {
     await page.goto(bookingUrl);
@@ -84,9 +86,9 @@ test.describe('Booking changes - instant date change, special request, withdraw'
 
   test('TC-AMD-02: Modify Booking offers the instant change and the team requests', async () => {
     await openModify();
-    await seen('Instant changes are made now, new price first. Others go to our team for a quote.');
-    for (const b of ['Change Dates, Guests or Room', 'Special Request', 'Correct Details', 'Remove', 'Add Traveller', 'Send One Request'])
-      await expect(dlg().getByRole('button', { name: b, exact: true }).first()).toBeVisible();
+    // build of 2 Jan 2027: "Change Now" (was "Change Dates, Guests or Room") and "Request Several Changes" (was "Send One Request")
+    for (const b of ['Change Now', 'Special Request', 'Correct Details', 'Remove', 'Add Traveller', 'Request Several Changes'])
+      await expect(btn(b).first(), b).toBeVisible();
     await expect(dlg().locator('button', { hasText: /^Cancel$/ }).first()).toBeVisible();   // its accessible name is the tooltip
     // new services (flight, hotel, activity, transfer) are added from the booking page now, not from this dialog
     await expect(page.locator('button', { hasText: /^Add Service$/ }).first()).toBeAttached();
@@ -94,7 +96,7 @@ test.describe('Booking changes - instant date change, special request, withdraw'
 
   test('TC-AMD-03: instant change - one night longer is quoted at the contract price with the new cancellation terms', async () => {
     test.setTimeout(240_000);
-    await dlg().getByRole('button', { name: 'Change Dates, Guests or Room', exact: true }).click();
+    await btn('Change Now').click();
     const range = dlg().getByLabel(/Check-in/).first();
     await range.click();
     for (const d of [IN, NEW_OUT]) {
@@ -148,7 +150,7 @@ test.describe('Booking changes - instant date change, special request, withdraw'
   test('TC-AMD-06: special request goes to the team - "Waiting for a quote", the service is locked and Cancel Booking is off', async () => {
     test.setTimeout(240_000);
     await openModify();
-    await dlg().getByRole('button', { name: 'Special Request', exact: true }).click();
+    await btn('Special Request').click();
     await dlg().getByLabel('What do you need?').fill('Late check-out until 14:00');
     await dlg().getByLabel('Anything else we should know?').fill('Evening flight at 18:30 - a late check-out would help.');
     await dlg().getByRole('button', { name: /^Review$/i }).click();
@@ -160,9 +162,9 @@ test.describe('Booking changes - instant date change, special request, withdraw'
     expect(res.status()).toBe(200);
     expect((await res.json()).status).toBe('Requested');
     await openModify();
-    await seen('1 change request is already open on this booking');
-    await seen("There's already an open request about this service.");
-    await expect(dlg().getByRole('button', { name: 'Change Dates, Guests or Room', exact: true })).toHaveCount(0);
+    await seen(/Modify Booking · #\d+ 1 open request/);          // build of 2 Jan 2027 (was "1 change request is already open on this booking")
+    await seen("Can't be changed here");
+    await expect(btn('Change Now')).toHaveCount(0);
     await page.goto(bookingUrl);
     await expect(page.getByText(`Mr ${G.leadName}`).first()).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole('button', { name: /^Cancel booking$/i })).toBeDisabled();
@@ -170,8 +172,8 @@ test.describe('Booking changes - instant date change, special request, withdraw'
     await seen(/AMD-\d+ Waiting for a quote/);
   });
 
-  test('TC-AMD-07: History times are in the company time zone (request and "Emails sent")', async () => {
-    // PB2B-39 (Complete): the request time was UTC while the e-mail line was local. The zone now stands behind each time.
+  test('TC-AMD-07: History times are in the company time zone (request and timeline)', async () => {
+    // PB2B-39 (Complete): the request time was UTC while other times were local. The zone now stands behind each time.
     const zone = Object.values<any>(await erpGet('/system/configurations')).find((x: any) => x?.key === 'general.timeZone')?.value;
     expect(zone, 'ERP company time zone').toBeTruthy();
     const part = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: zone, ...o }).formatToParts(d);
@@ -184,9 +186,11 @@ test.describe('Booking changes - instant date change, special request, withdraw'
     const late = (now.getTime() - new Date(`${asked![1]} ${asked![2]}:${asked![3]}`).getTime()) / 60_000;
     expect(late, `asked ${asked![0]}, minutes ago in the company time zone`).toBeGreaterThanOrEqual(-1);
     expect(late).toBeLessThan(30);
-    const mails = [...t.slice(t.indexOf('Emails sent')).matchAll(/\d+ \w+ \d{4}, \d{2}:\d{2} (GMT\S*)/g)].map(m => m[1]);
-    expect(mails.length, 'e-mail lines').toBeGreaterThan(0);
-    expect(new Set(mails), 'e-mail times use the same zone').toEqual(new Set([label]));
+    // build of 2 Jan 2027: the "Emails sent" lines are gone; each request has a Timeline with its zone in the day heading
+    await dlg().getByRole('button', { name: /^Timeline/ }).first().click();
+    await seen(/Hide Timeline \d+ \w+ \d{4} · GMT/);
+    const zones = [...(await pageText(page)).matchAll(/Hide Timeline \d+ \w+ \d{4} · (GMT\S*)/g)].map(m => m[1]);
+    expect(new Set(zones), 'timeline times use the same zone').toEqual(new Set([label]));
   });
 
   test('TC-AMD-08: withdraw the request -> Withdrawn, and the booking can be cancelled again', async () => {
